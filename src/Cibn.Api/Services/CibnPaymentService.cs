@@ -1,0 +1,85 @@
+using Cibn.Api.Data;
+using Cibn.Api.Dtos;
+using Cibn.Api.Dtos.Responses;
+using Cibn.Api.Entities;
+using Cibn.Api.Exceptions;
+using Cibn.Api.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cibn.Api.Services;
+
+public sealed class CibnPaymentService(CibnDbContext db) : ICibnPaymentService
+{
+    public async Task<List<PaymentResponseDto>> GetAllPaymentsAsync(PaymentSearchDto searchDto, CancellationToken cancellationToken = default)
+    {
+        var query = db.PaymentDetails.AsNoTracking();
+
+        if (!string.IsNullOrEmpty(searchDto.MemberNo)) query = query.Where(p => p.MemberNo == searchDto.MemberNo);
+        if (!string.IsNullOrEmpty(searchDto.PaymentId)) query = query.Where(p => p.PaymentId == searchDto.PaymentId);
+        if (!string.IsNullOrEmpty(searchDto.CYear)) query = query.Where(p => p.CYear == searchDto.CYear);
+        if (!string.IsNullOrEmpty(searchDto.PaymentOption)) query = query.Where(p => p.PaymentOption == searchDto.PaymentOption);
+        if (!string.IsNullOrEmpty(searchDto.TransactionId)) query = query.Where(p => p.TransactionId == searchDto.TransactionId);
+        if (!string.IsNullOrEmpty(searchDto.PayStackRef)) query = query.Where(p => p.PayStackRef == searchDto.PayStackRef);
+
+        // An empty start date means "no date filter". Otherwise the range is inclusive on both ends.
+        if (searchDto.StartDate != string.Empty)
+        {
+            var start = QueryParsing.ParseUtcDate(searchDto.StartDate, "startDate");
+            var end = QueryParsing.ParseUtcDate(searchDto.EndDate, "endDate");
+            query = query.Where(p => p.DatePaid >= start && p.DatePaid <= end);
+        }
+
+        var payments = await query
+            .OrderByDescending(p => p.DatePaid)
+            .ThenBy(p => p.Id)
+            .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
+            .Take(searchDto.Limit)
+            .ToListAsync(cancellationToken);
+
+        return payments.Select(ToResponseDto).ToList();
+    }
+
+    public async Task<PaymentResponseDto> GetPaymentByTransactionIdAsync(string transactionId, CancellationToken cancellationToken = default)
+    {
+        var payment = await db.PaymentDetails
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.TransactionId == transactionId, cancellationToken);
+
+        return payment is null ? throw new HttpException("Payment not found", 404) : ToResponseDto(payment);
+    }
+
+    public async Task<List<PaymentResponseDto>> SearchPaymentsAsync(string? searchTerm, CancellationToken cancellationToken = default)
+    {
+        if (searchTerm is null)
+        {
+            return [];
+        }
+
+        var pattern = QueryParsing.Contains(searchTerm);
+        var payments = await db.PaymentDetails
+            .AsNoTracking()
+            .Where(p => EF.Functions.Like(p.MemberNo!, pattern)
+                        || EF.Functions.Like(p.PaymentId!, pattern)
+                        || EF.Functions.Like(p.TransactionId, pattern)
+                        || EF.Functions.Like(p.PayStackRef!, pattern)
+                        || EF.Functions.Like(p.PaymentOption!, pattern))
+            .OrderByDescending(p => p.DatePaid)
+            .ThenBy(p => p.Id)
+            .ToListAsync(cancellationToken);
+
+        return payments.Select(ToResponseDto).ToList();
+    }
+
+    private static PaymentResponseDto ToResponseDto(PaymentDetail payment) => new()
+    {
+        Id = payment.Id,
+        MemberNo = payment.MemberNo,
+        PaymentId = payment.PaymentId,
+        Amount = payment.Amount,
+        CYear = payment.CYear,
+        PaymentOption = payment.PaymentOption,
+        DatePaid = payment.DatePaid,
+        TransactionId = payment.TransactionId,
+        PayStackRef = payment.PayStackRef,
+    };
+}

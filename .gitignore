@@ -1,0 +1,37 @@
+# Build output
+bin/
+obj/
+publish/
+artifacts/
+
+# Secrets and generated runtime files
+.env
+.env.*
+!.env.example
+keys.json
+*.tmp
+
+# Tests / coverage
+TestResults/
+coverage/
+*.trx
+
+# IDEs and editors
+.vs/
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.user
+*.suo
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log

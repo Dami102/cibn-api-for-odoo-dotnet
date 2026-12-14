@@ -1,0 +1,44 @@
+using Cibn.Api.Data;
+using Cibn.Api.Dtos;
+using Cibn.Api.Entities;
+using Cibn.Api.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cibn.Api.Services;
+
+public sealed class CibnOutstandingService(CibnDbContext db) : ICibnOutstandingService
+{
+    public async Task<List<Outstanding>> GetAllAsync(OutstandingSearchDto searchDto, CancellationToken cancellationToken = default)
+    {
+        var query = db.Outstandings.AsNoTracking();
+
+        if (!string.IsNullOrEmpty(searchDto.MemberId))
+        {
+            var memberId = QueryParsing.ParseId(searchDto.MemberId, "memberId");
+            query = query.Where(outstanding => outstanding.MemberId == memberId);
+        }
+
+        if (!string.IsNullOrEmpty(searchDto.PaymentOption))
+        {
+            query = query.Where(outstanding => outstanding.PaymentOption == searchDto.PaymentOption);
+        }
+
+        if (!string.IsNullOrEmpty(searchDto.TransactionId))
+        {
+            query = query.Where(outstanding => outstanding.TransactionId == searchDto.TransactionId);
+        }
+
+        return await query
+            .OrderByDescending(outstanding => outstanding.DatePaid)
+            .ThenBy(outstanding => outstanding.MemberId)
+            .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
+            .Take(searchDto.Limit)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<Outstanding?> GetByMemberIdAsync(int memberId, CancellationToken cancellationToken = default) =>
+        db.Outstandings.AsNoTracking().FirstOrDefaultAsync(outstanding => outstanding.MemberId == memberId, cancellationToken);
+
+    public Task<List<Outstanding>> GetPaidOutstandingAsync(CancellationToken cancellationToken = default) =>
+        db.Outstandings.AsNoTracking().Where(outstanding => outstanding.Status == "1").ToListAsync(cancellationToken);
+}
