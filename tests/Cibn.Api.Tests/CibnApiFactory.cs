@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Cibn.Api.Data;
 using Cibn.Api.Entities;
@@ -28,6 +30,8 @@ public sealed class CibnApiFactory : WebApplicationFactory<Program>
     public const string JwtSecret = NodeVectors.JwtSecret;
     public const string RefreshSecret = "a-different-refresh-secret-that-is-long-enough";
 
+    public const string OdooApiKey = "cibn_live_test-key";
+
     private readonly string _databaseId = Guid.NewGuid().ToString("N");
     private readonly InMemoryDatabaseRoot _cibnRoot = new();
     private readonly InMemoryDatabaseRoot _journalRoot = new();
@@ -51,6 +55,7 @@ public sealed class CibnApiFactory : WebApplicationFactory<Program>
             ["REFRESH_TOKEN_SECRET"] = RefreshSecret,
             ["BILLER_NAME"] = BillerName,
             ["MAIL_TO"] = MailTo,
+            ["ODOO_API_KEY_SHA256"] = Sha256Hex(OdooApiKey),
             ["Keys:FilePath"] = KeysFile,
         }));
 
@@ -133,6 +138,8 @@ public sealed class CibnApiFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         await action(scope.ServiceProvider.GetRequiredService<JournalDbContext>());
     }
+
+    public static string Sha256Hex(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     public IKeyService Keys => Services.GetRequiredService<IKeyService>();
 

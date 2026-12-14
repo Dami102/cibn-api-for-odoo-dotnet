@@ -34,6 +34,7 @@ no `$VAR` interpolation, existing environment variables are never overridden).
 | `JWT_SECRET`, `REFRESH_TOKEN_SECRET` | sign access tokens (1 h) and refresh tokens (7 d); ≥ 16 characters |
 | `PORT` | listening port |
 | `BILLER_NAME` | base64 of it is the expected `Authorization` header on eBills calls |
+| `ODOO_API_KEY_SHA256` | SHA-256 hash of Odoo's read-only API key for this environment (see below) |
 | `FTP_HOST` `FTP_PORT` `FTP_USER` `FTP_PASSWORD` | FTP server holding the shared AES key file |
 | `MAIL_HOST` `MAIL_PORT` `MAIL_USER` `MAIL_PASS` `MAIL_FROM` `MAIL_TO` | SMTP, used to email regenerated keys |
 | `Keys__FilePath` *(new, optional)* | where the local copy of the AES keys lives (default: `keys.json` next to the app) |
@@ -45,6 +46,33 @@ suite needs no database.
 Deploying: `dotnet publish src/Cibn.Api -c Release`. `.github/workflows/main_cibn-api-for-erpsoftapp.yml` is the
 Node workflow translated to .NET (same Azure app name and secret names).
 
+## Odoo API key
+
+Odoo reads data with its own key instead of a member login. The key works on the GET endpoints for members, journals,
+payments, outstandings, memberodooview, paymentcategory and accountcode. It cannot change anything.
+
+```sh
+curl -H "X-API-Key: <key>" "https://<api-host>/api/paymentcategory"
+```
+
+Staging and live each have their own key. The API stores only the key's SHA-256 hash, so a lost key cannot be recovered,
+only replaced. The header, setting and hash format are the same as in the Node version, so a key works with either.
+
+**Issue a key**
+
+1. Run `dotnet run scripts/generate-api-key.cs staging` (or `live`). The key is shown once.
+2. Set `ODOO_API_KEY_SHA256` to the printed hash in that environment's Azure settings. If staging is a deployment slot,
+   tick "Deployment slot setting" so the value stays with its slot during a swap.
+3. Send the key to the Odoo team through a password manager.
+
+**Replace a key**: set `ODOO_API_KEY_SHA256` to both hashes, separated by a comma. Once Odoo uses the new key, remove the
+old hash.
+
+**Revoke a key**: remove its hash. With no hash set, every API key is rejected.
+
+In code, GET endpoints use `[Authorize(Policy = ReadAccess.Policy)]` (key or member token). Use a plain `[Authorize]`
+(member token only) on anything that changes data.
+
 ## Layout
 
 ```
@@ -54,7 +82,7 @@ src/Cibn.Api/
   Entities/         EF models of the legacy tables/view, column names exactly as in the database
   Data/             CibnDbContext, JournalDbContext, startup connection check
   Dtos/             requests, responses, the eBills payloads, the PRODUCT_FIELDS table
-  Security/         AES keys + signatures (KeyService), JWT (TokenService), bcrypt (PasswordHasher)
+  Security/         AES keys + signatures (KeyService), JWT (TokenService), bcrypt (PasswordHasher), Odoo API key
   Filters/          SignatureValidationFilter for the eBills endpoints
   Middleware/       ExceptionHandlingMiddleware + ErrorResponseWriter (the port of `errorHandling()`)
   Infrastructure/   FTP, SMTP + template, JSON converters, culture-safe dates
@@ -102,7 +130,6 @@ Intentional (the Node behaviour was an accident or a defect):
 
 Preserved on purpose (the Node API behaved this way; change them deliberately, not by accident):
 
-* `GET /api/journals` (the list) requires **no authentication**; `/search` and `/{seqno}` do.
 * `GET /api/validate` is public and returns today's *valid* `signature` (and, when `BILLER_NAME` is lower case, the
   matching `Authorization` value), which undermines the signature check on `/api/validate` and `/api/notification`.
   `POST /api/reset` is public: anyone can rotate the AES keys and trigger the email. Both look like development

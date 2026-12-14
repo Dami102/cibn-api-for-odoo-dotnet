@@ -2,6 +2,7 @@ using Cibn.Api.Dtos;
 using Cibn.Api.Dtos.Responses;
 using Cibn.Api.Entities;
 using Cibn.Api.Exceptions;
+using Cibn.Api.Security;
 using Cibn.Api.Services;
 using Cibn.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -12,7 +13,7 @@ namespace Cibn.Api.Controllers;
 /// <summary>Outstanding records management endpoints.</summary>
 [ApiController]
 [Route("api/outstandings")]
-[Authorize]
+[Authorize(Policy = ReadAccess.Policy)]
 public class OutstandingsController(ICibnOutstandingService outstandings) : ControllerBase
 {
     /// <summary>Get all outstanding records.</summary>

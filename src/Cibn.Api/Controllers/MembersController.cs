@@ -1,6 +1,7 @@
 using Cibn.Api.Dtos;
 using Cibn.Api.Dtos.Responses;
 using Cibn.Api.Exceptions;
+using Cibn.Api.Security;
 using Cibn.Api.Services;
 using Cibn.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -11,7 +12,7 @@ namespace Cibn.Api.Controllers;
 /// <summary>Member endpoints.</summary>
 [ApiController]
 [Route("api/members")]
-[Authorize]
+[Authorize(Policy = ReadAccess.Policy)]
 public class MembersController(ICibnMemberService members) : ControllerBase
 {
     /// <summary>Get all members.</summary>

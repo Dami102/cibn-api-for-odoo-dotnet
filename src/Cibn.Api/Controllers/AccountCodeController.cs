@@ -2,6 +2,7 @@ using Cibn.Api.Dtos;
 using Cibn.Api.Dtos.Responses;
 using Cibn.Api.Entities;
 using Cibn.Api.Exceptions;
+using Cibn.Api.Security;
 using Cibn.Api.Services;
 using Cibn.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -12,7 +13,7 @@ namespace Cibn.Api.Controllers;
 /// <summary>Account code endpoints.</summary>
 [ApiController]
 [Route("api/accountcode")]
-[Authorize]
+[Authorize(Policy = ReadAccess.Policy)]
 public class AccountCodeController(ICibnAccountCodeService accountCodes) : ControllerBase
 {
     /// <summary>Get all account code records.</summary>

@@ -1,6 +1,7 @@
 using Cibn.Api.Dtos;
 using Cibn.Api.Dtos.Responses;
 using Cibn.Api.Exceptions;
+using Cibn.Api.Security;
 using Cibn.Api.Services;
 using Cibn.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -11,12 +12,10 @@ namespace Cibn.Api.Controllers;
 /// <summary>Journal endpoints.</summary>
 [ApiController]
 [Route("api/journals")]
+[Authorize(Policy = ReadAccess.Policy)]
 public class JournalsController(ICibnJournalService journals) : ControllerBase
 {
     /// <summary>Get all journals.</summary>
-    /// <remarks>
-    /// This listing does not require authentication, exactly like the original API (its sibling endpoints do).
-    /// </remarks>
     /// <param name="searchDto">journalId, memberNo, dc, payMethod, postFlag filter the result; page and limit page it.</param>
     [HttpGet]
     [ProducesResponseType<List<JournalResponseDto>>(StatusCodes.Status200OK)]
@@ -33,7 +32,6 @@ public class JournalsController(ICibnJournalService journals) : ControllerBase
     /// <summary>Search journals.</summary>
     /// <param name="term">Search term for journal ID, member number, description, receipt number, or payment reference</param>
     [HttpGet("search")]
-    [Authorize]
     [ProducesResponseType<List<JournalResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Search([FromQuery] string? term, CancellationToken cancellationToken)
@@ -45,7 +43,6 @@ public class JournalsController(ICibnJournalService journals) : ControllerBase
     /// <summary>Get journal by sequence number.</summary>
     /// <param name="seqno">Journal sequence number</param>
     [HttpGet("{seqno}")]
-    [Authorize]
     [ProducesResponseType<JournalDetailedResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetBySeqno(string seqno, CancellationToken cancellationToken) =>

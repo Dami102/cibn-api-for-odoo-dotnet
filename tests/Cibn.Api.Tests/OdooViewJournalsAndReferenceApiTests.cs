@@ -188,20 +188,20 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     private static string[] Seqnos(JsonElement list) => list.EnumerateArray().Select(j => j.GetProperty("journalSeqno").GetString()!).ToArray();
 
     [Fact]
-    public async Task The_main_listing_is_public_exactly_like_the_original()
+    public async Task Lists_journals_in_a_stable_order()
     {
-        // NOTE: `GET /api/journals` had no authentication in the Node API (its sibling routes do). That is preserved.
         await Seed();
 
-        var response = await Client.GetAsync("/api/journals");
+        var response = await AuthorizedClient().GetAsync("/api/journals");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["J001", "J002", "J003"], Seqnos(await JsonOf(response)));
     }
 
     [Fact]
-    public async Task Search_and_detail_require_a_token()
+    public async Task Every_journal_endpoint_requires_a_token()
     {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/journals")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/journals/search?term=x")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/journals/J001")).StatusCode);
     }
@@ -211,7 +211,7 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     {
         await Seed();
 
-        var body = await JsonOf(await Client.GetAsync("/api/journals"));
+        var body = await JsonOf(await AuthorizedClient().GetAsync("/api/journals"));
 
         Assert.Equal(
             new[]
@@ -228,13 +228,13 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     {
         await Seed();
 
-        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await Client.GetAsync("/api/journals?memberNo=M001"))));
-        Assert.Equal(["J002"], Seqnos(await JsonOf(await Client.GetAsync("/api/journals?dc=C"))));
-        Assert.Equal(["J002"], Seqnos(await JsonOf(await Client.GetAsync("/api/journals?payMethod=CHEQUE"))));
-        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await Client.GetAsync("/api/journals?postFlag=Y"))));
-        Assert.Equal(["J003"], Seqnos(await JsonOf(await Client.GetAsync("/api/journals?journalId=JRN2024003"))));
-        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await Client.GetAsync("/api/journals?dc=D&payMethod=CASH"))));
-        Assert.Equal(["J002"], Seqnos(await JsonOf(await Client.GetAsync("/api/journals?limit=1&page=2"))));
+        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?memberNo=M001"))));
+        Assert.Equal(["J002"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?dc=C"))));
+        Assert.Equal(["J002"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?payMethod=CHEQUE"))));
+        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?postFlag=Y"))));
+        Assert.Equal(["J003"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?journalId=JRN2024003"))));
+        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?dc=D&payMethod=CASH"))));
+        Assert.Equal(["J002"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?limit=1&page=2"))));
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         // searchTerm / startDate / endDate are accepted but, as before, do not narrow the listing.
         await Seed();
 
-        var body = await JsonOf(await Client.GetAsync("/api/journals?searchTerm=zzz&startDate=2030-01-01&endDate=2030-02-01"));
+        var body = await JsonOf(await AuthorizedClient().GetAsync("/api/journals?searchTerm=zzz&startDate=2030-01-01&endDate=2030-02-01"));
 
         Assert.Equal(3, body.GetArrayLength());
     }
@@ -251,7 +251,7 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     [Fact]
     public async Task Empty_listing_is_404_no_journals_found()
     {
-        var response = await Client.GetAsync("/api/journals?memberNo=nobody");
+        var response = await AuthorizedClient().GetAsync("/api/journals?memberNo=nobody");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("{\"statusCode\":404,\"message\":\"No journals found\"}", await RawJson(response));

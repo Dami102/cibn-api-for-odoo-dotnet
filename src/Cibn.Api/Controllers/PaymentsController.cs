@@ -2,6 +2,7 @@ using Cibn.Api.Dtos;
 using Cibn.Api.Dtos.Responses;
 using Cibn.Api.Exceptions;
 using Cibn.Api.Infrastructure;
+using Cibn.Api.Security;
 using Cibn.Api.Services;
 using Cibn.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -12,7 +13,7 @@ namespace Cibn.Api.Controllers;
 /// <summary>Payment endpoints.</summary>
 [ApiController]
 [Route("api/payments")]
-[Authorize]
+[Authorize(Policy = ReadAccess.Policy)]
 public class PaymentsController(ICibnPaymentService payments) : ControllerBase
 {
     /// <summary>Get all payments.</summary>

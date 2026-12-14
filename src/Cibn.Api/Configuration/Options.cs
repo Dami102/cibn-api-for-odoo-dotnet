@@ -44,6 +44,15 @@ public sealed class BillerOptions
     public string? Name { get; set; }
 }
 
+public sealed class OdooApiKeyOptions
+{
+    /// <summary>
+    /// <c>ODOO_API_KEY_SHA256</c> – SHA-256 hash (hex) of Odoo's read-only API key for this environment. More than one,
+    /// separated by commas, is only needed while a key is being replaced.
+    /// </summary>
+    public string Sha256Hashes { get; set; } = string.Empty;
+}
+
 public sealed class KeyStoreOptions
 {
     /// <summary>Local cache of the AES key set. Defaults to <c>keys.json</c> next to the application binaries.</summary>

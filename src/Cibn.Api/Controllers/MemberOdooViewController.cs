@@ -3,6 +3,7 @@ using Cibn.Api.Dtos.Responses;
 using Cibn.Api.Entities;
 using Cibn.Api.Exceptions;
 using Cibn.Api.Infrastructure;
+using Cibn.Api.Security;
 using Cibn.Api.Services;
 using Cibn.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -13,7 +14,7 @@ namespace Cibn.Api.Controllers;
 /// <summary>Member Odoo view endpoints.</summary>
 [ApiController]
 [Route("api/memberodooview")]
-[Authorize]
+[Authorize(Policy = ReadAccess.Policy)]
 public class MemberOdooViewController(IMembersOdooViewService membersView) : ControllerBase
 {
     /// <summary>Get all member Odoo view records.</summary>

@@ -11,6 +11,7 @@ using Cibn.Api.Middleware;
 using Cibn.Api.Security;
 using Cibn.Api.Services;
 using Cibn.Api.Services.Interfaces;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,7 @@ namespace Cibn.Api.Configuration;
 public static class ServiceCollectionExtensions
 {
     public const string BearerScheme = "bearerAuth";
+    public const string ApiKeyScheme = "apiKeyAuth";
 
     /// <summary>Registers everything the API needs. Settings come from the same environment variables as the Node version.</summary>
     public static IServiceCollection AddCibnApi(this IServiceCollection services, IConfiguration configuration)
@@ -71,6 +73,9 @@ public static class ServiceCollectionExtensions
 
         services.AddOptions<BillerOptions>().Configure<IConfiguration>((options, config) =>
             options.Name = config["BILLER_NAME"]);
+
+        services.AddOptions<OdooApiKeyOptions>().Configure<IConfiguration>((options, config) =>
+            options.Sha256Hashes = config["ODOO_API_KEY_SHA256"] ?? string.Empty);
 
         services.AddOptions<KeyStoreOptions>().Configure<IConfiguration>((options, config) =>
         {
@@ -142,8 +147,25 @@ public static class ServiceCollectionExtensions
 
     private static void AddCibnAuthentication(this IServiceCollection services)
     {
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
-        services.AddAuthorization();
+        services
+            .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer()
+            .AddScheme<AuthenticationSchemeOptions, OdooApiKeyHandler>(ReadAccess.ApiKeyScheme, null)
+            // A request that sends a key is judged on the key alone; a bad key never falls back to the member token.
+            .AddPolicyScheme(ReadAccess.SelectorScheme, null, options =>
+                options.ForwardDefaultSelector = context =>
+                    context.Request.Headers.ContainsKey(OdooApiKeyHandler.HeaderName)
+                        ? ReadAccess.ApiKeyScheme
+                        : JwtBearerDefaults.AuthenticationScheme);
+
+        services.AddAuthorization(options => options.AddPolicy(ReadAccess.Policy, policy => policy
+            .AddAuthenticationSchemes(ReadAccess.SelectorScheme)
+            .RequireAuthenticatedUser()
+            // Keeps the key read-only even if this policy ends up on a write endpoint by mistake.
+            .RequireAssertion(context =>
+                context.User.Identity?.AuthenticationType != ReadAccess.ApiKeyScheme
+                || (context.Resource is HttpContext http
+                    && (HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method))))));
 
         services
             .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -236,6 +258,15 @@ public static class ServiceCollectionExtensions
                 Scheme = "bearer",
                 BearerFormat = "JWT",
             });
+
+            options.AddSecurityDefinition(ApiKeyScheme, new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.ApiKey,
+                In = ParameterLocation.Header,
+                Name = OdooApiKeyHandler.HeaderName,
+                Description = "Read-only key for Odoo",
+            });
+            options.OperationFilter<ReadAccessOperationFilter>();
 
             // Like the original, bearer auth is declared globally for the whole document.
             options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
