@@ -253,7 +253,8 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         await using var _ = db;
 
         await new CibnAccountCodeService(db).GetAllAsync(new AccountCodeSearchDto());
-        Assert.Contains("ORDER BY [a].[DueCode] DESC", Last(sql));
+        // DueCode is varchar: ordered by length, then value, so the order is numeric.
+        Assert.Contains("ORDER BY CAST(LEN(CONVERT(varchar(11), [a].[DueCode])) AS int) DESC, [a].[DueCode] DESC", Last(sql));
 
         sql.Sql.Clear();
         await new CibnPaymentCategoryService(db).GetAllAsync();
@@ -273,9 +274,8 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         });
         var outstanding = Last(sql);
         Assert.Contains("FROM [vw_membersODO]", outstanding);
-        Assert.Contains("[v].[Arrears] > 0.0", outstanding);
-        Assert.Contains("[v].[AnnualSub] > 0.0", outstanding);
-        Assert.Matches(@"\(\[v\]\.\[Arrears\] > 0\.0(0)? OR \[v\]\.\[AnnualSub\] > 0\.0(0)?\)", outstanding);
+        // The money columns are float, so the literal is a float one.
+        Assert.Contains("([v].[Arrears] > 0.0E0 OR [v].[AnnualSub] > 0.0E0)", outstanding);
         Assert.Contains("[v].[MemberId] = @", outstanding);
         Assert.Contains("[v].[BillingDate] >= @", outstanding);
         Assert.Contains("ORDER BY [v].[MemberId] DESC", outstanding);
@@ -313,7 +313,12 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         Assert.Contains("[j].[Journal_ID] LIKE @", Last(sql));
 
         sql.Sql.Clear();
-        await Assert.ThrowsAsync<Exceptions.HttpException>(() => service.GetJournalBySeqnoAsync("J1"));
+        await Assert.ThrowsAsync<Exceptions.HttpException>(() => service.GetJournalBySeqnoAsync("1"));
         Assert.Contains("[j].[Journal_Seqno] = @", Last(sql));
+
+        // Journal_Seqno is an int column: a non-numeric seqno is a 404 without a query.
+        var queries = sql.Sql.Count;
+        await Assert.ThrowsAsync<Exceptions.HttpException>(() => service.GetJournalBySeqnoAsync("J1"));
+        Assert.Equal(queries, sql.Sql.Count);
     }
 }

@@ -16,7 +16,7 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class AccountCodeController(ICibnAccountCodeService accountCodes) : ControllerBase
 {
-    /// <summary>Get all account code records. Sends X-Total-Count; an empty page is 200 with [].</summary>
+    /// <summary>Get all account code records.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
     [HttpGet]

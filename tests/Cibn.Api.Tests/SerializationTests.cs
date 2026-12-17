@@ -3,7 +3,6 @@ using Cibn.Api.Dtos;
 using Cibn.Api.Dtos.Responses;
 using Cibn.Api.Entities;
 using Cibn.Api.Infrastructure.Json;
-using Cibn.Api.Infrastructure.Mail;
 using Cibn.Api.Services;
 
 namespace Cibn.Api.Tests;
@@ -118,32 +117,6 @@ public sealed class SerializationTests
     }
 
     [Fact]
-    public void Ebills_payloads_keep_their_pascal_case_names()
-    {
-        var json = JsonSerializer.Serialize(
-            new ValidationResponsePayload { Message = "Success", Amount = 3000, ErrorMessages = [] },
-            CibnJson.Payload);
-
-        Assert.Equal(
-            "{\"Message\":\"Success\",\"Amount\":3000,\"HasError\":false,\"Params\":{},\"ErrorMessages\":[]}",
-            json);
-    }
-
-    [Fact]
-    public void Validation_request_params_survive_a_round_trip_untouched()
-    {
-        const string body = """{"Amount":"3000.5","Params":{"Membership No":102637,"Phone":"0801","Extra":{"a":[1,2]}},"ProductName":"Arrears"}""";
-
-        var request = JsonSerializer.Deserialize<ValidationRequestPayload>(body, CibnJson.Payload)!;
-
-        Assert.Equal(3000.5, request.Amount); // numeric strings are tolerated
-        Assert.Equal("Arrears", request.ProductName);
-        Assert.Equal(
-            """{"Membership No":102637,"Phone":"0801","Extra":{"a":[1,2]}}""",
-            JsonSerializer.Serialize(request.Params, CibnJson.Payload));
-    }
-
-    [Fact]
     public void Product_table_keeps_the_original_order_and_ids()
     {
         var all = ProductFields.All;
@@ -164,20 +137,6 @@ public sealed class SerializationTests
         Assert.Equal("Doe John", CibnMemberService.FullName("Doe", "John", null));
         Assert.Equal("Doe", CibnMemberService.FullName("Doe", " ", null));
         Assert.Equal("", CibnMemberService.FullName(null, null, null));
-    }
-
-    [Fact]
-    public void Key_email_contains_the_keys_the_date_and_the_year()
-    {
-        var html = EmailTemplates.GenerateKeyEmail("Ada <Admin>", "IV-1234567890AB", "SECRET-0987654321", new DateTime(2026, 12, 13));
-
-        Assert.Contains("Hi Ada &lt;Admin&gt;,", html); // recipient names are HTML-encoded
-        Assert.Contains("<strong>12/13/2026</strong>", html);
-        Assert.Contains("<div class=\"key-box\"><strong>IV-1234567890AB</strong></div>", html);
-        Assert.Contains("<div class=\"key-box\"><strong>SECRET-0987654321</strong></div>", html);
-        Assert.Contains("© 2026 SecureKey System. All rights reserved.", html);
-        Assert.Contains("font-family: 'Segoe UI'", html); // CSS braces survive the template
-        Assert.Contains("Hi there,", EmailTemplates.GenerateKeyEmail("", "iv", "secret"));
     }
 
     private static string[] Names(JsonDocument document) =>

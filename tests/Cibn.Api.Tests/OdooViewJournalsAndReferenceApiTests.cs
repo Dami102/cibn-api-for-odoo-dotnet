@@ -219,16 +219,16 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     private Task Seed() => Factory.SeedJournalAsync(db => db.Journals.AddRange(
         new Journal
         {
-            JournalSeqno = "J001", JournalId = "JRN2024001", Dc = "D", PayMethod = "CASH", AccountCode = "AC001",
-            JournalDesc = "Membership Payment", PostFlag = "Y", AmountPaid = "50000.00", JournalDate = "2024-01-15",
+            JournalSeqno = 1, JournalId = "JRN2024001", Dc = "D", PayMethod = "CASH", AccountCode = "AC001",
+            JournalDesc = "Membership Payment", PostFlag = "Y", AmountPaid = 50000m, JournalDate = new DateTime(2024, 1, 15),
             MemberNo = "M001", ReceiptNo = "R001", PmtRef = "PMT001", Username = "john.doe",
-            CheckDate = "2024-01-16", BankCode = "BNK001", BankId = "B001", BankBranch = "Lagos Main", ChequeType = "REGULAR",
+            CheckDate = new DateTime(2024, 1, 16), BankCode = "BNK001", BankId = "B001", BankBranch = "Lagos Main", ChequeType = "REGULAR",
             PmtLoc = "HQ", PmtCat = "DUES", IncomeCode = "INC001", DepositBank = "First Bank", PayStackRef = "PST1",
         },
-        new Journal { JournalSeqno = "J002", JournalId = "JRN2024002", Dc = "C", PayMethod = "CHEQUE", PostFlag = "N", MemberNo = "M002", JournalDesc = "Dinner levy", ReceiptNo = "R002" },
-        new Journal { JournalSeqno = "J003", JournalId = "JRN2024003", Dc = "D", PayMethod = "CASH", PostFlag = "Y", MemberNo = "M001", PmtRef = "PMT003" }));
+        new Journal { JournalSeqno = 2, JournalId = "JRN2024002", Dc = "C", PayMethod = "CHEQUE", PostFlag = "N", MemberNo = "M002", JournalDesc = "Dinner levy", ReceiptNo = "R002" },
+        new Journal { JournalSeqno = 3, JournalId = "JRN2024003", Dc = "D", PayMethod = "CASH", PostFlag = "Y", MemberNo = "M001", PmtRef = "PMT003" }));
 
-    private static string[] Seqnos(JsonElement list) => list.EnumerateArray().Select(j => j.GetProperty("journalSeqno").GetString()!).ToArray();
+    private static List<int> Seqnos(JsonElement list) => list.EnumerateArray().Select(j => j.GetProperty("journalSeqno").GetInt32()).ToList();
 
     [Fact]
     public async Task Lists_journals_in_a_stable_order()
@@ -238,7 +238,7 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         var response = await AuthorizedClient().GetAsync("/api/journals");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["J001", "J002", "J003"], Seqnos(await JsonOf(response)));
+        Assert.Equal([1, 2, 3], Seqnos(await JsonOf(response)));
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/journals")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/journals/search?term=x")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/journals/J001")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/journals/1")).StatusCode);
     }
 
     [Fact]
@@ -263,7 +263,8 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
                 "journalDate", "memberNo", "receiptNo", "pmtRef", "username",
             }.Order(),
             PropertyNames(body[0]).Order());
-        Assert.Equal("50000.00", body[0].GetProperty("amountPaid").GetString());
+        Assert.Equal(50000, body[0].GetProperty("amountPaid").GetInt32());
+        Assert.Equal("2024-01-15T00:00:00.000Z", body[0].GetProperty("journalDate").GetString());
     }
 
     [Fact]
@@ -271,13 +272,13 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     {
         await Seed();
 
-        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?memberNo=M001"))));
-        Assert.Equal(["J002"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?dc=C"))));
-        Assert.Equal(["J002"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?payMethod=CHEQUE"))));
-        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?postFlag=Y"))));
-        Assert.Equal(["J003"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?journalId=JRN2024003"))));
-        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?dc=D&payMethod=CASH"))));
-        Assert.Equal(["J002"], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?limit=1&page=2"))));
+        Assert.Equal([1, 3], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?memberNo=M001"))));
+        Assert.Equal([2], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?dc=C"))));
+        Assert.Equal([2], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?payMethod=CHEQUE"))));
+        Assert.Equal([1, 3], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?postFlag=Y"))));
+        Assert.Equal([3], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?journalId=JRN2024003"))));
+        Assert.Equal([1, 3], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?dc=D&payMethod=CASH"))));
+        Assert.Equal([2], Seqnos(await JsonOf(await AuthorizedClient().GetAsync("/api/journals?limit=1&page=2"))));
     }
 
     [Fact]
@@ -305,7 +306,7 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     public async Task Journals_are_limited_ordered_and_counted()
     {
         await Factory.SeedJournalAsync(db => db.Journals.AddRange(
-            Enumerable.Range(1, 520).Reverse().Select(n => new Journal { JournalSeqno = $"J{n:D4}", Dc = "D", JournalDesc = "common" })));
+            Enumerable.Range(1, 520).Reverse().Select(n => new Journal { JournalSeqno = n, Dc = "D", JournalDesc = "common" })));
         var client = AuthorizedClient();
 
         var capped = await client.GetAsync("/api/journals?limit=100000");
@@ -313,12 +314,12 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         Assert.Equal("520", TotalCount(capped));
 
         var page = await JsonOf(await client.GetAsync("/api/journals?limit=2&page=2"));
-        Assert.Equal(["J0003", "J0004"], Seqnos(page));
+        Assert.Equal([3, 4], Seqnos(page));
 
         var search = await client.GetAsync("/api/journals/search?term=common");
         Assert.Equal(100, (await JsonOf(search)).GetArrayLength()); // no limit given: 100
         Assert.Equal("520", TotalCount(search));
-        Assert.Equal(["J0101", "J0102"], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=common&page=2&limit=100&x=1"))).Take(2));
+        Assert.Equal([101, 102], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=common&page=2&limit=100&x=1"))).Take(2));
     }
 
     [Fact]
@@ -327,11 +328,11 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         await Seed();
         var client = AuthorizedClient();
 
-        Assert.Equal(["J002"], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=Dinner"))));
-        Assert.Equal(["J001", "J003"], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=M001"))));
-        Assert.Equal(["J003"], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=PMT003"))));
-        Assert.Equal(["J002"], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=R002"))));
-        Assert.Equal(["J001", "J002", "J003"], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=JRN2024"))));
+        Assert.Equal([2], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=Dinner"))));
+        Assert.Equal([1, 3], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=M001"))));
+        Assert.Equal([3], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=PMT003"))));
+        Assert.Equal([2], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=R002"))));
+        Assert.Equal([1, 2, 3], Seqnos(await JsonOf(await client.GetAsync("/api/journals/search?term=JRN2024"))));
 
         var none = await client.GetAsync("/api/journals/search?term=zzz");
         Assert.Equal(HttpStatusCode.OK, none.StatusCode);
@@ -344,7 +345,7 @@ public sealed class JournalsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     {
         await Seed();
 
-        var body = await JsonOf(await AuthorizedClient().GetAsync("/api/journals/J001"));
+        var body = await JsonOf(await AuthorizedClient().GetAsync("/api/journals/1"));
 
         Assert.Equal(
             new[]

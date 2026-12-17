@@ -56,7 +56,7 @@ public sealed class CibnPaymentService(CibnDbContext db) : ICibnPaymentService
             .AsNoTracking()
             .Where(p => EF.Functions.Like(p.MemberNo!, pattern)
                         || EF.Functions.Like(p.PaymentId!, pattern)
-                        || EF.Functions.Like(p.TransactionId, pattern)
+                        || EF.Functions.Like(p.TransactionId!, pattern)
                         || EF.Functions.Like(p.PayStackRef!, pattern)
                         || EF.Functions.Like(p.PaymentOption!, pattern));
 

@@ -11,6 +11,6 @@ public class PaymentCategory
     [Column("PaymentId")]
     public int Id { get; set; }
 
-    [Column("Description", TypeName = "varchar(255)")]
+    [Column("Description", TypeName = "nvarchar(255)")]
     public string? Description { get; set; }
 }

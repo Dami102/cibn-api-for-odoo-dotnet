@@ -16,7 +16,7 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class OutstandingsController(ICibnOutstandingService outstandings) : ControllerBase
 {
-    /// <summary>Get all outstanding records. Sends X-Total-Count; an empty page is 200 with [].</summary>
+    /// <summary>Get all outstanding records.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="memberId">Filter by member ID</param>

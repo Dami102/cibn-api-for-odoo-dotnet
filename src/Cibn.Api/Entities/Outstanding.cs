@@ -1,7 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
-using Microsoft.EntityFrameworkCore;
 
 namespace Cibn.Api.Entities;
 
@@ -17,35 +16,35 @@ public class Outstanding
     [Column("MemberId")]
     public int MemberId { get; set; }
 
-    [Column("OldNumber", TypeName = "varchar(255)")] public string? OldNumber { get; set; }
+    [Column("OldNumber", TypeName = "nvarchar(255)")] public string? OldNumber { get; set; }
 
-    [Column("Debt"), Precision(18, 2)] public decimal? Debt { get; set; }
+    [Column("Debt")] public decimal? Debt { get; set; }
 
-    [Column("DevLevy"), Precision(18, 2)]
+    [Column("DevLevy")]
     [JsonPropertyName("DevLevy")]
     public decimal? DevLevy { get; set; }
 
-    [Column("AmountPaid"), Precision(18, 2)] public decimal? AmountPaid { get; set; }
+    [Column("AmountPaid")] public decimal? AmountPaid { get; set; }
 
-    [Column("Status", TypeName = "varchar(255)")] public string? Status { get; set; }
-    [Column("PaymentOption", TypeName = "varchar(255)")] public string? PaymentOption { get; set; }
+    [Column("Status", TypeName = "nvarchar(255)")] public string? Status { get; set; }
+    [Column("PaymentOption", TypeName = "nvarchar(255)")] public string? PaymentOption { get; set; }
     [Column("DatePaid", TypeName = "datetime")] public DateTime? DatePaid { get; set; }
 
-    [Column("TransactionID", TypeName = "varchar(255)")] public string TransactionId { get; set; } = string.Empty;
+    [Column("TransactionID", TypeName = "nvarchar(255)")] public string? TransactionId { get; set; }
 
-    [Column("OldDebt"), Precision(18, 2)] public decimal? OldDebt { get; set; }
-    [Column("OldLevy"), Precision(18, 2)] public decimal? OldDevLevy { get; set; }
-    [Column("CreditSurplus"), Precision(18, 2)] public decimal? CreditSurplus { get; set; }
+    [Column("OldDebt")] public decimal? OldDebt { get; set; }
+    [Column("OldLevy")] public decimal? OldDevLevy { get; set; }
+    [Column("CreditSurplus")] public decimal? CreditSurplus { get; set; }
 
-    [Column("EnabledBy", TypeName = "varchar(255)")] public string? EnabledBy { get; set; }
+    [Column("EnabledBy", TypeName = "nvarchar(255)")] public string? EnabledBy { get; set; }
 
-    [Column("Arrears"), Precision(18, 2)] public decimal? Arrears { get; set; }
-    [Column("AnnualSub"), Precision(18, 2)] public decimal? AnnualSub { get; set; }
-    [Column("Investiture"), Precision(18, 2)] public decimal? Investiture { get; set; }
-    [Column("OldArrears"), Precision(18, 2)] public decimal? OldArrears { get; set; }
-    [Column("Oldarrears30042023"), Precision(18, 2)] public decimal? OldArrears30042023 { get; set; }
+    [Column("Arrears")] public decimal? Arrears { get; set; }
+    [Column("AnnualSub")] public decimal? AnnualSub { get; set; }
+    [Column("Investiture")] public decimal? Investiture { get; set; }
+    [Column("OldArrears")] public decimal? OldArrears { get; set; }
+    [Column("Oldarrears30042023")] public decimal? OldArrears30042023 { get; set; }
 
-    [Column("Induction"), Precision(18, 2)]
+    [Column("Induction")]
     [JsonPropertyName("Induction")]
     public decimal? Induction { get; set; }
 }

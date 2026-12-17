@@ -17,7 +17,7 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class MemberOdooViewController(IMembersOdooViewService membersView) : ControllerBase
 {
-    /// <summary>Get all member Odoo view records, newest member first. Sends X-Total-Count; an empty page is 200 with [].</summary>
+    /// <summary>Get all member Odoo view records, newest member first.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="memberId">Filter by member ID</param>
@@ -53,7 +53,7 @@ public class MemberOdooViewController(IMembersOdooViewService membersView) : Con
             : Ok(member);
     }
 
-    /// <summary>Get members with outstanding amounts, with their amounts listed as products. Sends X-Total-Count; an empty page is 200 with [].</summary>
+    /// <summary>Get members with outstanding amounts, with their amounts listed as products.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="memberId">Filter by member ID</param>

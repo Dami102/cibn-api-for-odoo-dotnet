@@ -12,7 +12,9 @@ public sealed class CibnAccountCodeService(CibnDbContext db) : ICibnAccountCodeS
     {
         var rows = await db.AccountCodes
             .AsNoTracking()
-            .OrderByDescending(code => code.DueCode)
+            // DueCode is stored as text, so sort by length first to get numeric order (5210001 before 60587).
+            .OrderByDescending(code => code.DueCode.ToString().Length)
+            .ThenByDescending(code => code.DueCode)
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);

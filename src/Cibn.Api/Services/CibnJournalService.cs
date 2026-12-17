@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cibn.Api.Data;
 using Cibn.Api.Dtos;
 using Cibn.Api.Dtos.Responses;
@@ -33,9 +34,10 @@ public sealed class CibnJournalService(JournalDbContext db) : ICibnJournalServic
 
     public async Task<JournalDetailedResponseDto> GetJournalBySeqnoAsync(string seqno, CancellationToken cancellationToken = default)
     {
-        var journal = await db.Journals
-            .AsNoTracking()
-            .FirstOrDefaultAsync(j => j.JournalSeqno == seqno, cancellationToken);
+        // Journal_Seqno is an int column: a value that is not a whole number cannot match any journal.
+        var journal = int.TryParse(seqno, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+            ? await db.Journals.AsNoTracking().FirstOrDefaultAsync(j => j.JournalSeqno == id, cancellationToken)
+            : null;
 
         return journal is null ? throw new HttpException("Journal not found", 404) : ToDetailedResponseDto(journal);
     }

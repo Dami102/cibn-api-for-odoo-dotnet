@@ -22,16 +22,18 @@ public class Member
     [Column("Password")] public string Password { get; set; } = string.Empty;
 
     [Column("Gender")] public string? Gender { get; set; }
-    [Column("Address", TypeName = "text")] public string? Address { get; set; }
+    [Column("Address")] public string? Address { get; set; }
     [Column("Mobile")] public string? Mobile { get; set; }
+    /// <summary>Stored as <c>float</c> in the database; exposed as text (see <c>CibnDbContext</c>).</summary>
     [Column("Telephone")] public string? Telephone { get; set; }
+    /// <summary>Stored as <c>float</c> in the database; exposed as text (see <c>CibnDbContext</c>).</summary>
     [Column("OfficePhone")] public string? OfficePhone { get; set; }
     [Column("Category")] public string? Category { get; set; }
     [Column("Status")] public string? Status { get; set; }
 
     [Column("DOB", TypeName = "datetime")] public DateTime? Dob { get; set; }
     [Column("NIN")] public string? Nin { get; set; }
-    [Column("Image", TypeName = "text")] public string? Image { get; set; }
+    [Column("Image")] public string? Image { get; set; }
     [Column("ExamStage")] public string? ExamStage { get; set; }
     [Column("OldNumber")] public string? OldNumber { get; set; }
     [Column("Bankname")] public string? BankName { get; set; }
@@ -43,14 +45,14 @@ public class Member
     [Column("LastPost", TypeName = "datetime")] public DateTime? LastPost { get; set; }
     [Column("Active", TypeName = "int")] public int? Active { get; set; }
 
-    [Column("SecretQuestion", TypeName = "text")] public string? SecretQuestion { get; set; }
-    [Column("Answer", TypeName = "text")] public string? Answer { get; set; }
+    [Column("SecretQuestion")] public string? SecretQuestion { get; set; }
+    [Column("Answer")] public string? Answer { get; set; }
     [Column("PassportEnabled")] public string? PassportEnabled { get; set; }
     [Column("IsActive", TypeName = "int")] public int? IsActive { get; set; }
     [Column("PaymentStatus")] public string? PaymentStatus { get; set; }
     [Column("CIBNBranch")] public string? CibnBranch { get; set; }
     [Column("YearElected", TypeName = "datetime")] public DateTime? YearElected { get; set; }
-    [Column("BankAddress", TypeName = "text")] public string? BankAddress { get; set; }
+    [Column("BankAddress")] public string? BankAddress { get; set; }
 
     [Column("FirstQual")] public string? FirstQual { get; set; }
     [Column("FirstDisc")] public string? FirstDisc { get; set; }
@@ -78,9 +80,9 @@ public class Member
     [Column("PresentPosition")] public string? PresentPosition { get; set; }
     [Column("ExamRegStatus")] public string? ExamRegStatus { get; set; }
     [Column("StaffID")] public string? StaffId { get; set; }
-    [Column("DateFilled", TypeName = "datetime")] public DateTime? DateFilled { get; set; }
+    [Column("DateFilled")] public string? DateFilled { get; set; }
     [Column("Department")] public string? Department { get; set; }
-    [Column("InstitutionStatus", TypeName = "smallint")] public short? InstitutionStatus { get; set; }
+    [Column("InstitutionStatus")] public string? InstitutionStatus { get; set; }
     [Column("CRMNo")] public string? CrmNo { get; set; }
     [Column("Zone")] public string? Zone { get; set; }
 

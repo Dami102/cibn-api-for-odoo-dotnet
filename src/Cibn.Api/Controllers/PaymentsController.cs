@@ -15,7 +15,7 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class PaymentsController(ICibnPaymentService payments) : ControllerBase
 {
-    /// <summary>Get all payments, newest first. Sends X-Total-Count; an empty page is 200 with [].</summary>
+    /// <summary>Get all payments, newest first.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="memberNo">Filter by member number</param>
@@ -59,7 +59,7 @@ public class PaymentsController(ICibnPaymentService payments) : ControllerBase
         return this.OkPage(await payments.GetAllPaymentsAsync(searchDto, cancellationToken));
     }
 
-    /// <summary>Search payments. Sends X-Total-Count; no match is 200 with [].</summary>
+    /// <summary>Search payments.</summary>
     /// <param name="term">Search term (memberNo, paymentId, transactionId, payStackRef, paymentOption)</param>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 100, maximum 500)</param>

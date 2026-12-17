@@ -7,4 +7,7 @@ namespace Cibn.Api.Data;
 public class JournalDbContext(DbContextOptions<JournalDbContext> options) : DbContext(options)
 {
     public DbSet<Journal> Journals => Set<Journal>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        MoneyConvention.Apply(configurationBuilder);
 }

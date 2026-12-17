@@ -1,12 +1,8 @@
-using System.Globalization;
 using System.Reflection;
 using System.Text;
 using Cibn.Api.Data;
 using Cibn.Api.Exceptions;
-using Cibn.Api.Filters;
-using Cibn.Api.Infrastructure.Ftp;
 using Cibn.Api.Infrastructure.Json;
-using Cibn.Api.Infrastructure.Mail;
 using Cibn.Api.Middleware;
 using Cibn.Api.Security;
 using Cibn.Api.Services;
@@ -53,38 +49,8 @@ public static class ServiceCollectionExtensions
             options.RefreshSecret = config["REFRESH_TOKEN_SECRET"] ?? string.Empty;
         });
 
-        services.AddOptions<FtpOptions>().Configure<IConfiguration>((options, config) =>
-        {
-            options.Host = config["FTP_HOST"] ?? string.Empty;
-            options.User = config["FTP_USER"] ?? string.Empty;
-            options.Password = config["FTP_PASSWORD"] ?? string.Empty;
-            options.Port = int.TryParse(config["FTP_PORT"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) ? port : 21;
-        });
-
-        services.AddOptions<MailOptions>().Configure<IConfiguration>((options, config) =>
-        {
-            options.Host = config["MAIL_HOST"] ?? string.Empty;
-            options.Port = int.TryParse(config["MAIL_PORT"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) ? port : 0;
-            options.User = config["MAIL_USER"] ?? string.Empty;
-            options.Password = config["MAIL_PASS"] ?? string.Empty;
-            options.From = config["MAIL_FROM"] ?? string.Empty;
-            options.To = config["MAIL_TO"] ?? string.Empty;
-        });
-
-        services.AddOptions<BillerOptions>().Configure<IConfiguration>((options, config) =>
-            options.Name = config["BILLER_NAME"]);
-
         services.AddOptions<OdooApiKeyOptions>().Configure<IConfiguration>((options, config) =>
             options.Sha256Hashes = config["ODOO_API_KEY_SHA256"] ?? string.Empty);
-
-        services.AddOptions<KeyStoreOptions>().Configure<IConfiguration>((options, config) =>
-        {
-            var path = config["Keys:FilePath"];
-            if (!string.IsNullOrWhiteSpace(path))
-            {
-                options.FilePath = path;
-            }
-        });
     }
 
     private static void AddCibnDatabases(this IServiceCollection services, IConfiguration configuration)
@@ -127,13 +93,7 @@ public static class ServiceCollectionExtensions
 
     private static void AddCibnServices(this IServiceCollection services)
     {
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<IRemoteFileService, FtpFileService>();
-        services.AddSingleton<IKeyService, KeyService>();
-        services.AddSingleton<IEmailService, EmailService>();
         services.AddSingleton<ITokenService, TokenService>();
-
-        services.AddScoped<SignatureValidationFilter>();
 
         services.AddScoped<ICibnAuthService, CibnAuthService>();
         services.AddScoped<ICibnMemberService, CibnMemberService>();
@@ -228,7 +188,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddCors(options => options.AddDefaultPolicy(policy => policy
             .AllowAnyOrigin()
-            .WithHeaders("Content-Type", "authorization", "signature", "signature_meth", "hash")
+            .WithHeaders("Content-Type", "authorization")
             .WithExposedHeaders("X-Total-Count")
             .WithMethods("GET", "HEAD", "PUT", "PATCH", "POST", "DELETE")));
     }

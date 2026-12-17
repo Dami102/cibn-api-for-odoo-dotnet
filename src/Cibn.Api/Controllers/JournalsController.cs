@@ -14,7 +14,7 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class JournalsController(ICibnJournalService journals) : ControllerBase
 {
-    /// <summary>Get all journals, ordered by sequence number. Sends X-Total-Count; an empty page is 200 with [].</summary>
+    /// <summary>Get all journals, ordered by sequence number.</summary>
     /// <param name="searchDto">journalId, memberNo, dc, payMethod, postFlag filter the result; page and limit page it (default 10, maximum 500).</param>
     [HttpGet]
     [ProducesResponseType<List<JournalResponseDto>>(StatusCodes.Status200OK)]
@@ -26,7 +26,7 @@ public class JournalsController(ICibnJournalService journals) : ControllerBase
         return this.OkPage(await journals.GetAllJournalsAsync(searchDto, cancellationToken));
     }
 
-    /// <summary>Search journals. Sends X-Total-Count; no match is 200 with [].</summary>
+    /// <summary>Search journals.</summary>
     /// <param name="term">Search term for journal ID, member number, description, receipt number, or payment reference</param>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 100, maximum 500)</param>

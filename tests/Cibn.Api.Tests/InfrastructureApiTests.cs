@@ -1,5 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using Cibn.Api.Entities;
+using Cibn.Api.Services.Interfaces;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cibn.Api.Tests;
 
@@ -11,14 +15,14 @@ public sealed class InfrastructureApiTests(CibnApiFactory factory) : ApiTestBase
         using var request = new HttpRequestMessage(HttpMethod.Options, "/api/members");
         request.Headers.Add("Origin", "https://odoo.example.test");
         request.Headers.Add("Access-Control-Request-Method", "GET");
-        request.Headers.Add("Access-Control-Request-Headers", "authorization,signature,signature_meth,hash,content-type");
+        request.Headers.Add("Access-Control-Request-Headers", "authorization,content-type");
 
         var response = await Client.SendAsync(request);
 
         Assert.True(response.IsSuccessStatusCode, $"preflight returned {(int)response.StatusCode}");
         Assert.Equal("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
         var allowedHeaders = string.Join(",", response.Headers.GetValues("Access-Control-Allow-Headers")).ToLowerInvariant();
-        foreach (var header in new[] { "authorization", "signature", "signature_meth", "hash", "content-type" })
+        foreach (var header in new[] { "authorization", "content-type" })
         {
             Assert.Contains(header, allowedHeaders);
         }
@@ -76,7 +80,6 @@ public sealed class InfrastructureApiTests(CibnApiFactory factory) : ApiTestBase
             "GET /api/outstandings", "GET /api/outstandings/member/{memberId}",
             "GET /api/memberodooview", "GET /api/memberodooview/member/{memberId}", "GET /api/memberodooview/outstandings",
             "GET /api/paymentcategory", "GET /api/accountcode",
-            "GET /api/validate", "POST /api/validate", "POST /api/notification", "POST /api/reset",
         ];
         Assert.Empty(expected.Except(operations));
         Assert.Equal(expected.Length, operations.Count); // and nothing extra is exposed
@@ -104,15 +107,27 @@ public sealed class InfrastructureApiTests(CibnApiFactory factory) : ApiTestBase
     [Fact]
     public async Task Unexpected_failures_are_a_json_500_with_the_message_and_never_a_stack_trace()
     {
-        // A refresh token that is a valid JWT but for a different secret can't reach the DB; instead break the keys file.
-        File.WriteAllText(Factory.KeysFile, """{ "AES_SECRET": "short" }""");
+        // Swap in a service that fails the way a broken dependency would.
+        using var failing = Factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<ICibnPaymentCategoryService>();
+            services.AddScoped<ICibnPaymentCategoryService, FailingPaymentCategoryService>();
+        }));
+        var client = failing.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", $"Bearer {Factory.AccessTokenFor()}");
 
-        var response = await Client.GetAsync("/api/validate");
+        var response = await client.GetAsync("/api/paymentcategory");
         var body = await JsonOf(response);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.Equal(["statusCode", "message"], PropertyNames(body));
         Assert.Equal(500, body.GetProperty("statusCode").GetInt32());
         Assert.DoesNotContain(" at ", body.GetProperty("message").GetString());
+    }
+
+    private sealed class FailingPaymentCategoryService : ICibnPaymentCategoryService
+    {
+        public Task<List<PaymentCategory>> GetAllAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Something went wrong");
     }
 }

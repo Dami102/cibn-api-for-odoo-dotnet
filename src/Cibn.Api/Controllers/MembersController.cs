@@ -15,7 +15,7 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class MembersController(ICibnMemberService members) : ControllerBase
 {
-    /// <summary>Get all members, ordered by member ID. Sends X-Total-Count; an empty page is 200 with [].</summary>
+    /// <summary>Get all members, ordered by member ID.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="category">Filter by category</param>
@@ -49,7 +49,7 @@ public class MembersController(ICibnMemberService members) : ControllerBase
         return this.OkPage(await members.GetAllMembersAsync(searchDto, cancellationToken));
     }
 
-    /// <summary>Search members. Sends X-Total-Count; no match is 200 with [].</summary>
+    /// <summary>Search members.</summary>
     /// <param name="term">Search term (email, surname, first name, other name or mobile)</param>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 100, maximum 500)</param>

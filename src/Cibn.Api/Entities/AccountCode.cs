@@ -12,19 +12,19 @@ public class AccountCode
 {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.None)]
-    [Column("DueCode")]
+    [Column("DueCode", TypeName = "varchar(50)")]
     [JsonPropertyName("DueCode")]
     public int DueCode { get; set; }
 
-    [Column("ParentCode", TypeName = "varchar(255)")]
+    [Column("ParentCode", TypeName = "nvarchar(255)")]
     [JsonPropertyName("ParentCode")]
     public string? ParentCode { get; set; }
 
-    [Column("Description", TypeName = "varchar(255)")]
+    [Column("Description", TypeName = "nvarchar(255)")]
     [JsonPropertyName("Description")]
     public string? Description { get; set; }
 
-    [Column("Division", TypeName = "varchar(255)")]
+    [Column("Division", TypeName = "nvarchar(255)")]
     [JsonPropertyName("Division")]
     public string? Division { get; set; }
 }

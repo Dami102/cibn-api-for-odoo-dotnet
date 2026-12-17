@@ -24,7 +24,7 @@ public class RefreshToken
     [Column("token")]
     public string Token { get; set; } = string.Empty;
 
-    [Column("expiresAt", TypeName = "datetime")]
+    [Column("expiresAt", TypeName = "datetime2")]
     public DateTime ExpiresAt { get; set; }
 
     [Column("revoked")]

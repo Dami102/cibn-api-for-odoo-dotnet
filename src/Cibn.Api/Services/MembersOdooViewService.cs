@@ -49,7 +49,7 @@ public sealed class MembersOdooViewService(CibnDbContext db) : IMembersOdooViewS
     /// </summary>
     private async Task FillStateCodesAsync(List<MembersOdooView> rows, CancellationToken cancellationToken)
     {
-        var ids = rows.Select(row => (long)row.MemberId).Distinct().ToList();
+        var ids = rows.Select(row => row.MemberId).Distinct().ToList();
         if (ids.Count == 0)
         {
             return;

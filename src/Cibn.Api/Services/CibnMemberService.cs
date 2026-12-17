@@ -69,7 +69,7 @@ public sealed class CibnMemberService(CibnDbContext db) : ICibnMemberService
     /// </summary>
     private async Task<Dictionary<long, string?>> StateNamesAsync(IEnumerable<long> memberIds, CancellationToken cancellationToken)
     {
-        var wanted = memberIds.Where(id => id <= int.MaxValue).Select(id => (int)id).Distinct().ToList();
+        var wanted = memberIds.Distinct().ToList();
         var names = new Dictionary<long, string?>();
         if (wanted.Count == 0)
         {
@@ -202,7 +202,7 @@ public sealed class CibnMemberService(CibnDbContext db) : ICibnMemberService
         public string? PresentPosition { get; set; }
         public string? OfficePhone { get; set; }
         public string? Telephone { get; set; }
-        public short? InstitutionStatus { get; set; }
+        public string? InstitutionStatus { get; set; }
         public DateTime? Dob { get; set; }
         public string? CibnBranch { get; set; }
         public string? Zone { get; set; }
