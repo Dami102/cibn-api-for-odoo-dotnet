@@ -8,7 +8,7 @@ namespace Cibn.Api.Services;
 
 public sealed class CibnOutstandingService(CibnDbContext db) : ICibnOutstandingService
 {
-    public async Task<List<Outstanding>> GetAllAsync(OutstandingSearchDto searchDto, CancellationToken cancellationToken = default)
+    public async Task<Paged<Outstanding>> GetAllAsync(OutstandingSearchDto searchDto, CancellationToken cancellationToken = default)
     {
         var query = db.Outstandings.AsNoTracking();
 
@@ -28,12 +28,15 @@ public sealed class CibnOutstandingService(CibnDbContext db) : ICibnOutstandingS
             query = query.Where(outstanding => outstanding.TransactionId == searchDto.TransactionId);
         }
 
-        return await query
+        var rows = await query
             .OrderByDescending(outstanding => outstanding.DatePaid)
             .ThenBy(outstanding => outstanding.MemberId)
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
+        var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, rows.Count, cancellationToken);
+
+        return new Paged<Outstanding>(rows, total);
     }
 
     public Task<Outstanding?> GetByMemberIdAsync(int memberId, CancellationToken cancellationToken = default) =>

@@ -16,15 +16,15 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class OutstandingsController(ICibnOutstandingService outstandings) : ControllerBase
 {
-    /// <summary>Get all outstanding records.</summary>
+    /// <summary>Get all outstanding records. Sends X-Total-Count; an empty page is 200 with [].</summary>
     /// <param name="page">Page number</param>
-    /// <param name="limit">Items per page</param>
+    /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="memberId">Filter by member ID</param>
     /// <param name="paymentOption">Filter by payment option</param>
     /// <param name="transactionId">Filter by transaction ID</param>
     [HttpGet]
     [ProducesResponseType<List<Outstanding>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? page,
         [FromQuery] int? limit,
@@ -42,21 +42,7 @@ public class OutstandingsController(ICibnOutstandingService outstandings) : Cont
             TransactionId = transactionId,
         };
 
-        var result = await outstandings.GetAllAsync(searchDto, cancellationToken);
-        if (result.Count == 0)
-        {
-            throw new HttpException(
-                CriteriaMessage.NotFound(
-                    "Outstandings",
-                    searchDto.Page,
-                    searchDto.Limit,
-                    ("memberId", searchDto.MemberId),
-                    ("paymentOption", searchDto.PaymentOption),
-                    ("transactionId", searchDto.TransactionId)),
-                404);
-        }
-
-        return Ok(result);
+        return this.OkPage(await outstandings.GetAllAsync(searchDto, cancellationToken));
     }
 
     /// <summary>Get outstanding records by member ID.</summary>

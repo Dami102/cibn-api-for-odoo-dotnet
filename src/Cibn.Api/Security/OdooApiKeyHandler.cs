@@ -46,7 +46,7 @@ public sealed class OdooApiKeyHandler(
         ErrorResponseWriter.WriteAsync(Context, new HttpException("API key is read-only", 403));
 
     /// <summary>Compares the key with a comma-separated list of SHA-256 hashes (hex). Malformed entries are ignored.</summary>
-    private static bool IsValid(string key, string configuredHashes)
+    internal static bool IsValid(string key, string configuredHashes)
     {
         if (string.IsNullOrEmpty(key))
         {

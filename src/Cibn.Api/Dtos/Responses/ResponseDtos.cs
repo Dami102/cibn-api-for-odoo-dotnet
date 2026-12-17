@@ -24,8 +24,7 @@ public class BaseMemberDto
     public string? PaymentStatus { get; set; }
     public string? BankName { get; set; }
 
-    /// <summary>Declared by the original contract but never populated; omitted from the JSON while null.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    /// <summary>The state name, read from the Odoo view; <c>null</c> when the view has no row for the member.</summary>
     public string? State { get; set; }
 
     public string? Country { get; set; }
@@ -41,6 +40,9 @@ public class BaseMemberDto
 
 public class MemberResponseDto : BaseMemberDto
 {
+    /// <summary>Same value as <c>memberId</c>, spelled as in /api/memberodooview.</summary>
+    [JsonPropertyName("Memberid")] public long MemberIdAlias => MemberId;
+
     public string FullName { get; set; } = string.Empty;
     public string? PhoneNumber { get; set; }
 
@@ -193,6 +195,8 @@ public class VwOutstandingsDto
     [JsonPropertyName("Paymentstatus")] public string? PaymentStatus { get; set; }
     [JsonPropertyName("Dcountry")] public string? DCountry { get; set; }
     [JsonPropertyName("State")] public string? State { get; set; }
+    [JsonPropertyName("stateId")] public string? StateId { get; set; }
+    [JsonPropertyName("memberId")] public int MemberIdAlias => MemberId;
     [JsonPropertyName("BillingDate")] public DateTime? BillingDate { get; set; }
     [JsonPropertyName("products")] public List<OutstandingProductDto> Products { get; set; } = [];
 }

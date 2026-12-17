@@ -75,7 +75,7 @@ public sealed class SerializationTests
             [
                 "Memberid", "Surname", "Firstname", "OtherName", "gender", "address", "Email", "Mobile", "Category",
                 "Status", "dob", "title", "bankName", "RegDate", "YearElected", "Paymentstatus", "Dcountry", "State",
-                "AnnualSub", "Arrears", "BillingDate",
+                "AnnualSub", "Arrears", "BillingDate", "memberId", "stateId",
             ],
             Names(view));
 
@@ -83,13 +83,30 @@ public sealed class SerializationTests
     }
 
     [Fact]
-    public void Member_responses_do_not_emit_the_never_populated_state_field()
+    public void Member_responses_carry_both_id_spellings_and_both_state_fields()
     {
-        var json = JsonDocument.Parse(Api(new MemberResponseDto { MemberId = 1, Email = "a@b.c", FullName = "A B" }));
+        var json = JsonDocument.Parse(Api(new MemberResponseDto { MemberId = 1, Email = "a@b.c", FullName = "A B", StateId = "LAG", State = "Lagos" }));
 
-        Assert.DoesNotContain("state", Names(json));
+        Assert.Contains("memberId", Names(json));
+        Assert.Contains("Memberid", Names(json));
+        Assert.Contains("stateId", Names(json));
+        Assert.Contains("state", Names(json));
         Assert.Contains("branch", Names(json));
         Assert.Contains("phoneNumber", Names(json));
+        Assert.Equal(1, json.RootElement.GetProperty("Memberid").GetInt64());
+    }
+
+    [Fact]
+    public void The_detailed_member_and_the_odoo_outstanding_also_carry_both_spellings()
+    {
+        var detailed = JsonDocument.Parse(Api(new MemberDetailedResponseDto { MemberId = 2, Email = "a@b.c" }));
+        Assert.Equal(2, detailed.RootElement.GetProperty("Memberid").GetInt64());
+        Assert.Equal(2, detailed.RootElement.GetProperty("memberId").GetInt64());
+
+        var outstanding = JsonDocument.Parse(Api(new VwOutstandingsDto { MemberId = 3, State = "Lagos", StateId = "LAG" }));
+        Assert.Equal(3, outstanding.RootElement.GetProperty("Memberid").GetInt64());
+        Assert.Equal(3, outstanding.RootElement.GetProperty("memberId").GetInt64());
+        Assert.Equal("LAG", outstanding.RootElement.GetProperty("stateId").GetString());
     }
 
     [Fact]

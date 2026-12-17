@@ -229,6 +229,7 @@ public static class ServiceCollectionExtensions
         services.AddCors(options => options.AddDefaultPolicy(policy => policy
             .AllowAnyOrigin()
             .WithHeaders("Content-Type", "authorization", "signature", "signature_meth", "hash")
+            .WithExposedHeaders("X-Total-Count")
             .WithMethods("GET", "HEAD", "PUT", "PATCH", "POST", "DELETE")));
     }
 

@@ -58,6 +58,18 @@ curl -H "X-API-Key: <key>" "https://<api-host>/api/paymentcategory"
 Staging and live each have their own key. The API stores only the key's SHA-256 hash, so a lost key cannot be recovered,
 only replaced. The header, setting and hash format are the same as in the Node version, so a key works with either.
 
+A write (POST, PUT, PATCH or DELETE) that carries the key is refused with `403`, even on a path that has no write route.
+A wrong key is `401`. Login and registration do not use the key.
+
+**Lists**
+
+- Use `page` and `limit`. The default `limit` is 10 (100 on `/search`) and the maximum is 500.
+- The `X-Total-Count` response header gives the number of matching records. The body is still a plain array.
+- A page with no records returns `200` and `[]`.
+- The order is fixed: members and journals ascending by ID, payments newest `datePaid` first.
+- `/api/members` and `/api/memberodooview` carry both `memberId` and `Memberid` (numbers), and both `stateId` (the code)
+  and the state name (`state` / `State`). Each is read from the other source, so a member missing there gets `null`.
+
 **Issue a key**
 
 1. Run `dotnet run scripts/generate-api-key.cs staging` (or `live`). The key is shown once.

@@ -179,5 +179,9 @@ public abstract class ApiTestBase(CibnApiFactory factory) : IClassFixture<CibnAp
 
     protected static async Task<string> RawJson(HttpResponseMessage response) => await response.Content.ReadAsStringAsync();
 
+    /// <summary>The X-Total-Count header: how many records match, across all pages.</summary>
+    protected static string? TotalCount(HttpResponseMessage response) =>
+        response.Headers.TryGetValues("X-Total-Count", out var values) ? values.Single() : null;
+
     protected static string[] PropertyNames(JsonElement element) => element.EnumerateObject().Select(p => p.Name).ToArray();
 }

@@ -39,4 +39,8 @@ public class MembersOdooView
     [Column("AnnualSub"), Precision(18, 2)] [JsonPropertyName("AnnualSub")] public decimal? AnnualSub { get; set; }
     [Column("Arrears"), Precision(18, 2)] [JsonPropertyName("Arrears")] public decimal? Arrears { get; set; }
     [Column("BillingDate")] [JsonPropertyName("BillingDate")] public DateTime? BillingDate { get; set; }
+
+    // Not columns of the view. They let this endpoint carry the same memberId and stateId as /api/members.
+    [NotMapped] [JsonPropertyName("memberId")] public int MemberIdAlias => MemberId;
+    [NotMapped] [JsonPropertyName("stateId")] public string? StateId { get; set; }
 }

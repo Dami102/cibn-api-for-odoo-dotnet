@@ -17,13 +17,13 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class MemberOdooViewController(IMembersOdooViewService membersView) : ControllerBase
 {
-    /// <summary>Get all member Odoo view records.</summary>
+    /// <summary>Get all member Odoo view records, newest member first. Sends X-Total-Count; an empty page is 200 with [].</summary>
     /// <param name="page">Page number</param>
-    /// <param name="limit">Items per page</param>
+    /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="memberId">Filter by member ID</param>
     [HttpGet]
     [ProducesResponseType<List<MembersOdooView>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? page,
         [FromQuery] int? limit,
@@ -37,21 +37,7 @@ public class MemberOdooViewController(IMembersOdooViewService membersView) : Con
             MemberId = memberId,
         };
 
-        var result = await membersView.GetAllAsync(searchDto, cancellationToken);
-        if (result.Count == 0)
-        {
-            // Wording ("Outstandings") and the always-present endDate are carried over from the original messages.
-            throw new HttpException(
-                CriteriaMessage.NotFound(
-                    "Outstandings",
-                    searchDto.Page,
-                    searchDto.Limit,
-                    ("endDate", searchDto.EndDate),
-                    ("memberId", searchDto.MemberId)),
-                404);
-        }
-
-        return Ok(result);
+        return this.OkPage(await membersView.GetAllAsync(searchDto, cancellationToken));
     }
 
     /// <summary>Get Member Odoo view record by member ID.</summary>
@@ -67,15 +53,15 @@ public class MemberOdooViewController(IMembersOdooViewService membersView) : Con
             : Ok(member);
     }
 
-    /// <summary>Get members with outstanding amounts, with their amounts listed as products.</summary>
+    /// <summary>Get members with outstanding amounts, with their amounts listed as products. Sends X-Total-Count; an empty page is 200 with [].</summary>
     /// <param name="page">Page number</param>
-    /// <param name="limit">Items per page</param>
+    /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="memberId">Filter by member ID</param>
     /// <param name="startDate">Filter by billing start date. Without it no date filter is applied.</param>
     /// <param name="endDate">Filter by billing end date. Defaults to now.</param>
     [HttpGet("outstandings")]
     [ProducesResponseType<List<VwOutstandingsDto>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetOutstanding(
         [FromQuery] int? page,
         [FromQuery] int? limit,
@@ -93,20 +79,6 @@ public class MemberOdooViewController(IMembersOdooViewService membersView) : Con
             EndDate = string.IsNullOrEmpty(endDate) ? IsoDates.NowIso() : endDate,
         };
 
-        var result = await membersView.GetOutstandingAsync(searchDto, cancellationToken);
-        if (result.Count == 0)
-        {
-            throw new HttpException(
-                CriteriaMessage.NotFound(
-                    "Outstandings",
-                    searchDto.Page,
-                    searchDto.Limit,
-                    ("endDate", searchDto.EndDate),
-                    ("memberId", searchDto.MemberId),
-                    ("startDate", searchDto.StartDate)),
-                404);
-        }
-
-        return Ok(result);
+        return this.OkPage(await membersView.GetOutstandingAsync(searchDto, cancellationToken));
     }
 }
