@@ -122,6 +122,40 @@ public sealed class OdooApiKeyTests(CibnApiFactory factory) : ApiTestBase(factor
         Assert.True((await authorization.AuthorizeAsync(member, http, ReadAccess.Policy)).Succeeded);
     }
 
+    [Theory]
+    [InlineData("POST", "/api/members")]
+    [InlineData("POST", "/api/members/abc/anything")]
+    [InlineData("POST", "/api/payments")]
+    [InlineData("PUT", "/api/journals/J1")]
+    [InlineData("PATCH", "/api/outstandings")]
+    [InlineData("DELETE", "/api/memberodooview/member/1")]
+    [InlineData("POST", "/api/does-not-exist")]
+    public async Task A_write_with_the_key_is_403_even_on_a_path_with_no_write_route(string method, string path)
+    {
+        var response = await Send(LiveKey, path, method: new HttpMethod(method));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("{\"statusCode\":403,\"message\":\"API key is read-only\"}", await RawJson(response));
+    }
+
+    [Fact]
+    public async Task A_write_with_a_wrong_key_is_401_and_without_a_key_is_untouched()
+    {
+        var wrong = await Send("wrong", "/api/members", method: HttpMethod.Post);
+        Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+        Assert.Equal("{\"statusCode\":401,\"message\":\"Invalid API key\"}", await RawJson(wrong));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(null, "/api/does-not-exist", method: HttpMethod.Post)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_does_not_use_the_key_so_it_is_not_refused_as_read_only()
+    {
+        var response = await Send(LiveKey, "/api/auth/login", method: HttpMethod.Post);
+
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     [Fact]
     public void Only_get_endpoints_use_the_read_policy()
     {

@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
-using Microsoft.EntityFrameworkCore;
 
 namespace Cibn.Api.Entities;
 
@@ -17,7 +16,7 @@ namespace Cibn.Api.Entities;
 /// </summary>
 public class MembersOdooView
 {
-    [Column("MemberId")] [JsonPropertyName("Memberid")] public int MemberId { get; set; }
+    [Column("MemberId")] [JsonPropertyName("Memberid")] public long MemberId { get; set; }
     [Column("Surname")] [JsonPropertyName("Surname")] public string? Surname { get; set; }
     [Column("Firstname")] [JsonPropertyName("Firstname")] public string? FirstName { get; set; }
     [Column("OtherName")] [JsonPropertyName("OtherName")] public string? OtherName { get; set; }
@@ -36,7 +35,11 @@ public class MembersOdooView
     [Column("Dcountry")] [JsonPropertyName("Dcountry")] public string? DCountry { get; set; }
     [Column("State")] [JsonPropertyName("State")] public string? State { get; set; }
 
-    [Column("AnnualSub"), Precision(18, 2)] [JsonPropertyName("AnnualSub")] public decimal? AnnualSub { get; set; }
-    [Column("Arrears"), Precision(18, 2)] [JsonPropertyName("Arrears")] public decimal? Arrears { get; set; }
+    [Column("AnnualSub")] [JsonPropertyName("AnnualSub")] public decimal? AnnualSub { get; set; }
+    [Column("Arrears")] [JsonPropertyName("Arrears")] public decimal? Arrears { get; set; }
     [Column("BillingDate")] [JsonPropertyName("BillingDate")] public DateTime? BillingDate { get; set; }
+
+    // Not columns of the view. They let this endpoint carry the same memberId and stateId as /api/members.
+    [NotMapped] [JsonPropertyName("memberId")] public long MemberIdAlias => MemberId;
+    [NotMapped] [JsonPropertyName("stateId")] public string? StateId { get; set; }
 }

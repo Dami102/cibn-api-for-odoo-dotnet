@@ -32,14 +32,27 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             Sql.Add(Normalise(command));
-            return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(new DataTable().CreateDataReader()));
+            return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(Answer(command)));
         }
 
         public override InterceptionResult<DbDataReader> ReaderExecuting(
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
         {
             Sql.Add(Normalise(command));
-            return InterceptionResult<DbDataReader>.SuppressWithResult(new DataTable().CreateDataReader());
+            return InterceptionResult<DbDataReader>.SuppressWithResult(Answer(command));
+        }
+
+        /// <summary>No rows, except that a COUNT gets its one row (the total is 0).</summary>
+        private static DbDataReader Answer(DbCommand command)
+        {
+            var table = new DataTable();
+            if (command.CommandText.Contains("COUNT(*)"))
+            {
+                table.Columns.Add("c", typeof(int));
+                table.Rows.Add(0);
+            }
+
+            return table.CreateDataReader();
         }
 
         private static string Normalise(DbCommand command) =>
@@ -66,10 +79,21 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         return (new JournalDbContext(options), interceptor);
     }
 
+    /// <summary>The statement that fetches the rows. A page that is not the first (or is full) also runs a COUNT.</summary>
     private string Last(CapturingInterceptor interceptor)
     {
-        var sql = Assert.Single(interceptor.Sql);
+        var sql = Assert.Single(interceptor.Sql, statement => !statement.Contains("COUNT(*)"));
         output.WriteLine(sql);
+        return sql;
+    }
+
+    /// <summary>The COUNT that gives the total: same filter as the rows, but no ordering or paging.</summary>
+    private string Count(CapturingInterceptor interceptor)
+    {
+        var sql = Assert.Single(interceptor.Sql, statement => statement.Contains("COUNT(*)"));
+        output.WriteLine(sql);
+        Assert.DoesNotContain("ORDER BY", sql);
+        Assert.DoesNotContain("OFFSET", sql);
         return sql;
     }
 
@@ -121,16 +145,27 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         var (db, sql) = CibnContext();
         await using var _ = db;
 
-        await new CibnMemberService(db).GetAllMembersAsync(new MemberSearchDto { Page = 3, Limit = 25, Category = "F" });
+        await new CibnMemberService(db).GetAllMembersAsync(new MemberSearchDto
+        {
+            Page = 3, Limit = 25, Category = "F", Status = "A", State = "LAG", Branch = "IKEJA",
+        });
 
         var statement = Last(sql);
         Assert.Contains("FROM [Members]", statement);
-        Assert.Contains("WHERE [m].[Category] = @", statement);
+        Assert.Contains("[m].[Category] = @", statement);
+        Assert.Contains("[m].[Status] = @", statement);
+        Assert.Contains("[m].[StateID] = @", statement);
+        Assert.Contains("[m].[CIBNBranch] = @", statement);
         Assert.Contains("ORDER BY [m].[MemberId]", statement);
         Assert.Contains("OFFSET @", statement);
         Assert.Contains("FETCH NEXT @", statement);
         Assert.DoesNotContain("[Password]", statement);
         Assert.DoesNotContain("[Image]", statement);
+
+        // Page 3 is past the end of the (empty) fake result, so the total needs its own COUNT with the same filter.
+        var count = Count(sql);
+        Assert.Contains("FROM [Members]", count);
+        Assert.Contains("[m].[StateID] = @", count);
     }
 
     [Fact]
@@ -144,13 +179,16 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         Assert.Contains("[m].[MemberId] = @", Last(sql));
 
         sql.Sql.Clear();
-        await service.SearchMembersAsync("Lasisi");
+        await service.SearchMembersAsync("Lasisi", 2, 20);
         var search = Last(sql);
         Assert.Contains("[m].[Email] LIKE @", search);
         Assert.Contains("[m].[Surname] LIKE @", search);
         Assert.Contains("[m].[FirstName] LIKE @", search);
         Assert.Contains("[m].[OtherName] LIKE @", search);
         Assert.Contains("[m].[Mobile] LIKE @", search);
+        Assert.Contains("ORDER BY [m].[MemberId]", search);
+        Assert.Contains("OFFSET @", search);
+        Assert.Contains("FETCH NEXT @", search);
     }
 
     [Fact]
@@ -172,6 +210,7 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         Assert.Contains("[p].[DatePaid] <= @", statement);
         Assert.Contains("ORDER BY [p].[DatePaid] DESC", statement);
         Assert.Contains("OFFSET @", statement);
+        Assert.Contains("[p].[MemberNo] = @", Count(sql));
     }
 
     [Fact]
@@ -180,7 +219,7 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         var (db, sql) = CibnContext();
         await using var _ = db;
 
-        await new CibnPaymentService(db).SearchPaymentsAsync("PS");
+        await new CibnPaymentService(db).SearchPaymentsAsync("PS", 1, 100);
 
         var statement = Last(sql);
         foreach (var column in new[] { "MemberNo", "PaymentId", "TransactionID", "PayStackRef", "PaymentOption" })
@@ -214,7 +253,8 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         await using var _ = db;
 
         await new CibnAccountCodeService(db).GetAllAsync(new AccountCodeSearchDto());
-        Assert.Contains("ORDER BY [a].[DueCode] DESC", Last(sql));
+        // DueCode is varchar: ordered by length, then value, so the order is numeric.
+        Assert.Contains("ORDER BY CAST(LEN(CONVERT(varchar(11), [a].[DueCode])) AS int) DESC, [a].[DueCode] DESC", Last(sql));
 
         sql.Sql.Clear();
         await new CibnPaymentCategoryService(db).GetAllAsync();
@@ -234,9 +274,8 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         });
         var outstanding = Last(sql);
         Assert.Contains("FROM [vw_membersODO]", outstanding);
-        Assert.Contains("[v].[Arrears] > 0.0", outstanding);
-        Assert.Contains("[v].[AnnualSub] > 0.0", outstanding);
-        Assert.Matches(@"\(\[v\]\.\[Arrears\] > 0\.0(0)? OR \[v\]\.\[AnnualSub\] > 0\.0(0)?\)", outstanding);
+        // The money columns are float, so the literal is a float one.
+        Assert.Contains("([v].[Arrears] > 0.0E0 OR [v].[AnnualSub] > 0.0E0)", outstanding);
         Assert.Contains("[v].[MemberId] = @", outstanding);
         Assert.Contains("[v].[BillingDate] >= @", outstanding);
         Assert.Contains("ORDER BY [v].[MemberId] DESC", outstanding);
@@ -270,11 +309,16 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         Assert.Contains("ORDER BY [j].[Journal_Seqno]", list);
 
         sql.Sql.Clear();
-        await service.SearchJournalsAsync("x");
+        await service.SearchJournalsAsync("x", 1, 100);
         Assert.Contains("[j].[Journal_ID] LIKE @", Last(sql));
 
         sql.Sql.Clear();
-        await Assert.ThrowsAsync<Exceptions.HttpException>(() => service.GetJournalBySeqnoAsync("J1"));
+        await Assert.ThrowsAsync<Exceptions.HttpException>(() => service.GetJournalBySeqnoAsync("1"));
         Assert.Contains("[j].[Journal_Seqno] = @", Last(sql));
+
+        // Journal_Seqno is an int column: a non-numeric seqno is a 404 without a query.
+        var queries = sql.Sql.Count;
+        await Assert.ThrowsAsync<Exceptions.HttpException>(() => service.GetJournalBySeqnoAsync("J1"));
+        Assert.Equal(queries, sql.Sql.Count);
     }
 }

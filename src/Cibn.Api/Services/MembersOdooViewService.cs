@@ -22,7 +22,7 @@ public sealed class MembersOdooViewService(CibnDbContext db) : IMembersOdooViewS
         .Select(pair => (pair.Field, pair.Column!))
         .ToArray();
 
-    public async Task<List<MembersOdooView>> GetAllAsync(MemberOdooViewSearchDto searchDto, CancellationToken cancellationToken = default)
+    public async Task<Paged<MembersOdooView>> GetAllAsync(MemberOdooViewSearchDto searchDto, CancellationToken cancellationToken = default)
     {
         var query = db.MembersOdooView.AsNoTracking();
 
@@ -32,15 +32,49 @@ public sealed class MembersOdooViewService(CibnDbContext db) : IMembersOdooViewS
             query = query.Where(member => member.MemberId == memberId);
         }
 
-        return await query
+        var rows = await query
             .OrderByDescending(member => member.MemberId)
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
+        var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, rows.Count, cancellationToken);
+
+        await FillStateCodesAsync(rows, cancellationToken);
+        return new Paged<MembersOdooView>(rows, total);
+    }
+
+    /// <summary>
+    /// The view holds only the state name. The state code comes from Members, for the members on this page; a member
+    /// that Members does not list gets <c>null</c>.
+    /// </summary>
+    private async Task FillStateCodesAsync(List<MembersOdooView> rows, CancellationToken cancellationToken)
+    {
+        var ids = rows.Select(row => row.MemberId).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var codes = new Dictionary<long, string?>();
+        var found = await db.Members
+            .AsNoTracking()
+            .Where(member => ids.Contains(member.MemberId))
+            .Select(member => new { member.MemberId, member.StateId })
+            .ToListAsync(cancellationToken);
+
+        foreach (var row in found)
+        {
+            codes.TryAdd(row.MemberId, row.StateId);
+        }
+
+        foreach (var row in rows)
+        {
+            row.StateId = codes.GetValueOrDefault(row.MemberId);
+        }
     }
 
     /// <summary>Members that currently owe something (arrears or an annual subscription), optionally within a billing-date range.</summary>
-    public async Task<List<VwOutstandingsDto>> GetOutstandingAsync(MemberOdooViewSearchDto searchDto, CancellationToken cancellationToken = default)
+    public async Task<Paged<VwOutstandingsDto>> GetOutstandingAsync(MemberOdooViewSearchDto searchDto, CancellationToken cancellationToken = default)
     {
         var query = db.MembersOdooView
             .AsNoTracking()
@@ -65,12 +99,22 @@ public sealed class MembersOdooViewService(CibnDbContext db) : IMembersOdooViewS
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
+        var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, outstandings.Count, cancellationToken);
 
-        return outstandings.Select(ToOutstandingDto).ToList();
+        await FillStateCodesAsync(outstandings, cancellationToken);
+        return new Paged<VwOutstandingsDto>(outstandings.Select(ToOutstandingDto).ToList(), total);
     }
 
-    public Task<MembersOdooView?> GetByMemberIdAsync(int memberId, CancellationToken cancellationToken = default) =>
-        db.MembersOdooView.AsNoTracking().FirstOrDefaultAsync(member => member.MemberId == memberId, cancellationToken);
+    public async Task<MembersOdooView?> GetByMemberIdAsync(int memberId, CancellationToken cancellationToken = default)
+    {
+        var member = await db.MembersOdooView.AsNoTracking().FirstOrDefaultAsync(row => row.MemberId == memberId, cancellationToken);
+        if (member is not null)
+        {
+            await FillStateCodesAsync([member], cancellationToken);
+        }
+
+        return member;
+    }
 
     public Task<List<MembersOdooView>> GetActiveMembersAsync(CancellationToken cancellationToken = default) =>
         db.MembersOdooView.AsNoTracking().Where(member => member.Status == "Active").ToListAsync(cancellationToken);
@@ -112,6 +156,7 @@ public sealed class MembersOdooViewService(CibnDbContext db) : IMembersOdooViewS
         PaymentStatus = member.PaymentStatus,
         DCountry = member.DCountry,
         State = member.State,
+        StateId = member.StateId,
         BillingDate = member.BillingDate,
         Products = ProductColumns
             .Select(pair => (pair.Field, Amount: (decimal?)pair.Column.GetValue(member)))

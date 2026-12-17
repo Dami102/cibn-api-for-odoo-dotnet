@@ -12,8 +12,20 @@ public static class QueryParsing
     /// <summary>The requested page, or 1 when it is missing, zero, negative or not a number.</summary>
     public static int PageOrDefault(int? page) => page is > 0 ? page.Value : 1;
 
-    /// <summary>The requested page size, or 10 when it is missing, zero, negative or not a number.</summary>
-    public static int LimitOrDefault(int? limit) => limit is > 0 ? limit.Value : 10;
+    public const int DefaultLimit = 10;
+    public const int DefaultSearchLimit = 100;
+    public const int MaxLimit = 500;
+
+    /// <summary>
+    /// The requested page size, or <paramref name="fallback"/> when it is missing, zero, negative or not a number.
+    /// Never more than <see cref="MaxLimit"/>.
+    /// </summary>
+    public static int LimitOrDefault(int? limit, int fallback = DefaultLimit) =>
+        Math.Min(limit is > 0 ? limit.Value : fallback, MaxLimit);
+
+    /// <summary>The search term, or a 400 when it is missing or blank.</summary>
+    public static string RequireTerm(string? term) =>
+        string.IsNullOrWhiteSpace(term) ? throw new HttpException("term is required", 400) : term;
 
     /// <summary>Parses a numeric id coming from a query string or route; throws a 400 when it is not a whole number.</summary>
     public static int ParseId(string raw, string name)

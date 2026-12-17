@@ -15,17 +15,16 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class MembersController(ICibnMemberService members) : ControllerBase
 {
-    /// <summary>Get all members.</summary>
+    /// <summary>Get all members, ordered by member ID.</summary>
     /// <param name="page">Page number</param>
-    /// <param name="limit">Items per page</param>
+    /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="category">Filter by category</param>
-    /// <param name="status">Accepted for compatibility; does not currently filter.</param>
-    /// <param name="state">Accepted for compatibility; does not currently filter.</param>
-    /// <param name="branch">Accepted for compatibility; does not currently filter.</param>
-    /// <param name="searchTerm">Accepted for compatibility; does not currently filter.</param>
+    /// <param name="status">Filter by status</param>
+    /// <param name="state">Filter by state code</param>
+    /// <param name="branch">Filter by branch</param>
+    /// <param name="searchTerm">Accepted for compatibility; does not filter. Use /search.</param>
     [HttpGet]
     [ProducesResponseType<List<MemberResponseDto>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? page,
         [FromQuery] int? limit,
@@ -47,25 +46,32 @@ public class MembersController(ICibnMemberService members) : ControllerBase
             SearchTerm = searchTerm,
         };
 
-        var result = await members.GetAllMembersAsync(searchDto, cancellationToken);
-        return result.Count == 0 ? throw new HttpException("No members found", 404) : Ok(result);
+        return this.OkPage(await members.GetAllMembersAsync(searchDto, cancellationToken));
     }
 
     /// <summary>Search members.</summary>
     /// <param name="term">Search term (email, surname, first name, other name or mobile)</param>
+    /// <param name="page">Page number</param>
+    /// <param name="limit">Items per page (default 100, maximum 500)</param>
     [HttpGet("search")]
     [ProducesResponseType<List<MemberResponseDto>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Search([FromQuery] string? term, CancellationToken cancellationToken)
-    {
-        var result = await members.SearchMembersAsync(term, cancellationToken);
-        return result.Count == 0 ? throw new HttpException("No members found", 404) : Ok(result);
-    }
+    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Search(
+        [FromQuery] string? term,
+        [FromQuery] int? page,
+        [FromQuery] int? limit,
+        CancellationToken cancellationToken) =>
+        this.OkPage(await members.SearchMembersAsync(
+            QueryParsing.RequireTerm(term),
+            QueryParsing.PageOrDefault(page),
+            QueryParsing.LimitOrDefault(limit, QueryParsing.DefaultSearchLimit),
+            cancellationToken));
 
     /// <summary>Get member by ID.</summary>
     /// <param name="id">Member ID</param>
     [HttpGet("{id}")]
     [ProducesResponseType<MemberDetailedResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(string id, CancellationToken cancellationToken) =>
         Ok(await members.GetMemberByIdAsync(QueryParsing.ParseLong(id, "member id"), cancellationToken));

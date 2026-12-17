@@ -1,7 +1,7 @@
 # CIBN API for Odoo — .NET
 
 An ASP.NET Core (.NET 10) port of the Node/Express/TypeORM `cibn-api-for-odoo` service. It exposes the same HTTP API
-(routes, status codes, JSON shapes, encrypted eBills payloads), reads the same two SQL Server databases, and uses the
+(routes, status codes, JSON shapes), reads the same two SQL Server databases, and uses the
 **same environment variable names**, so an existing `.env` file or Azure *Application settings* work unchanged.
 
 ## Docs
@@ -33,11 +33,7 @@ no `$VAR` interpolation, existing environment variables are never overridden).
 | `JOURNAL_DB_HOST` `JOURNAL_DB_PORT` `JOURNAL_DB_USER` `JOURNAL_DB_PASSWORD` `JOURNAL_DB_NAME` | journal database |
 | `JWT_SECRET`, `REFRESH_TOKEN_SECRET` | sign access tokens (1 h) and refresh tokens (7 d); ≥ 16 characters |
 | `PORT` | listening port |
-| `BILLER_NAME` | base64 of it is the expected `Authorization` header on eBills calls |
 | `ODOO_API_KEY_SHA256` | SHA-256 hash of Odoo's read-only API key for this environment (see below) |
-| `FTP_HOST` `FTP_PORT` `FTP_USER` `FTP_PASSWORD` | FTP server holding the shared AES key file |
-| `MAIL_HOST` `MAIL_PORT` `MAIL_USER` `MAIL_PASS` `MAIL_FROM` `MAIL_TO` | SMTP, used to email regenerated keys |
-| `Keys__FilePath` *(new, optional)* | where the local copy of the AES keys lives (default: `keys.json` next to the app) |
 | `ConnectionStrings__Cibn`, `ConnectionStrings__Journal` *(new, optional)* | full connection strings, instead of the `DB_*` parts |
 
 Databases use an encrypted connection with the server certificate trusted, as before. `TEST_DB_*` is not used: the test
@@ -57,6 +53,18 @@ curl -H "X-API-Key: <key>" "https://<api-host>/api/paymentcategory"
 
 Staging and live each have their own key. The API stores only the key's SHA-256 hash, so a lost key cannot be recovered,
 only replaced. The header, setting and hash format are the same as in the Node version, so a key works with either.
+
+A write (POST, PUT, PATCH or DELETE) that carries the key is refused with `403`, even on a path that has no write route.
+A wrong key is `401`. Login and registration do not use the key.
+
+**Lists**
+
+- Use `page` and `limit`. The default `limit` is 10 (100 on `/search`) and the maximum is 500.
+- The `X-Total-Count` response header gives the number of matching records. The body is still a plain array.
+- A page with no records returns `200` and `[]`.
+- The order is fixed: members and journals ascending by ID, payments newest `datePaid` first.
+- `/api/members` and `/api/memberodooview` carry both `memberId` and `Memberid` (numbers), and both `stateId` (the code)
+  and the state name (`state` / `State`). Each is read from the other source, so a member missing there gets `null`.
 
 **Issue a key**
 
@@ -81,11 +89,10 @@ src/Cibn.Api/
   Services/         data access + mapping (EF Core), one per area, behind interfaces
   Entities/         EF models of the legacy tables/view, column names exactly as in the database
   Data/             CibnDbContext, JournalDbContext, startup connection check
-  Dtos/             requests, responses, the eBills payloads, the PRODUCT_FIELDS table
-  Security/         AES keys + signatures (KeyService), JWT (TokenService), bcrypt (PasswordHasher), Odoo API key
-  Filters/          SignatureValidationFilter for the eBills endpoints
+  Dtos/             requests, responses, the PRODUCT_FIELDS table
+  Security/         JWT (TokenService), bcrypt (PasswordHasher), Odoo API key
   Middleware/       ExceptionHandlingMiddleware + ErrorResponseWriter (the port of `errorHandling()`)
-  Infrastructure/   FTP, SMTP + template, JSON converters, culture-safe dates
+  Infrastructure/   JSON converters, culture-safe dates
   Configuration/    options, DI wiring, .env loader
 tests/Cibn.Api.Tests/   xUnit
 docs/refresh_tokens.sql
@@ -97,14 +104,13 @@ docs/refresh_tokens.sql
 dotnet test
 ```
 
-No database, FTP or SMTP server is needed, and the suite never reads a real `.env`.
+No database is needed, and the suite never reads a real `.env`.
 
 * **Interoperability with the Node version.** `NodeVectors.cs` holds values produced by the *original* libraries
-  (`crypto`, `bcryptjs`, `jsonwebtoken`): the AES-128-CBC ciphertext, daily signature and HMAC are asserted byte for
-  byte, Node-made bcrypt hashes and JWTs are accepted, and a Node-signed JWT authenticates through the real pipeline.
+  (`bcryptjs`, `jsonwebtoken`): Node-made bcrypt hashes and JWTs are accepted, and a Node-signed JWT authenticates through the real pipeline.
   `.env` parsing was also compared against `dotenv` on a real file.
-* **API behaviour** through the real HTTP pipeline (EF in-memory databases, fake FTP and mailer): every route, auth,
-  filters, paging, exact error bodies, encrypted eBills requests/responses, CORS, Swagger.
+* **API behaviour** through the real HTTP pipeline (EF in-memory databases): every route, auth,
+  filters, paging, exact error bodies, CORS, Swagger.
 * **SQL Server translation.** Every service query is run against the real SQL Server provider with the connection
   intercepted, so translation and the generated SQL are checked without a server.
 
@@ -121,37 +127,42 @@ Intentional (the Node behaviour was an accident or a defect):
 * `fullName` skips missing parts. Node produced the text `Doe John null`.
 * Listings have a **deterministic order** (by key) where Node had none; paging is therefore stable.
 * The member endpoints read only the columns they return, so the password hash is never loaded.
-* Secrets are not logged. Node logged the AES keys, decrypted payloads and request headers.
-* eBills `Authorization` / `signature` comparisons are constant-time.
-* Writing the key file over FTP no longer downloads the existing file first (Node did, and failed if it didn't exist).
-  Reading is unchanged: a failed read still throws and **never** triggers regeneration of the keys.
+* Secrets are not logged. Node logged request headers.
+* The eBills endpoints (`/api/validate`, `/api/notification`, `/api/reset`) and everything behind them (AES keys, FTP,
+  SMTP) are not part of this API.
 * Decimals are written without trailing zeros (`5000`, not `5000.00`) so numbers keep the JSON type they had in Node.
   Dates are written like `Date.toISOString()`.
 
 Preserved on purpose (the Node API behaved this way; change them deliberately, not by accident):
 
-* `GET /api/validate` is public and returns today's *valid* `signature` (and, when `BILLER_NAME` is lower case, the
-  matching `Authorization` value), which undermines the signature check on `/api/validate` and `/api/notification`.
-  `POST /api/reset` is public: anyone can rotate the AES keys and trigger the email. Both look like development
-  helpers; consider protecting or removing them.
-* The sample's `expectedAuth` uses the lower-cased biller name but the check uses the name as written, so they only
-  agree if `BILLER_NAME` is already lower case.
-* Status codes such as 404 for "email already in use" / "wrong password", and the wording of messages, including the
-  typos `Subscription Amoount Mismatch` and `Member ID must valid`. eBills error bodies say `HasError: false`.
+* Status codes such as 404 for "email already in use" / "wrong password", and the wording of messages.
 * `/api/members` filters on `category` only (`status`, `state`, `branch`, `searchTerm` are accepted and ignored);
   `/api/journals` ignores `searchTerm`, `startDate`, `endDate`.
 * A date range is inclusive at both ends, and `endDate=2024-02-10` means midnight UTC at the start of that day.
 * Refresh tokens are stored as a bcrypt hash of the JWT. bcrypt only reads the first 72 bytes, so only the head of the
   token is compared with the stored hash (the JWT signature and expiry are still verified first). Same as Node.
-* SMTP server certificates are not validated, as in the Node transport.
 
-## Things to confirm against your real database
+## Column types
 
-The Node version never validated column types (TypeORM ran with `synchronize: false`), and no SQL Server was available
-while porting, so these were taken from the TypeORM entities:
+The TypeORM entities declared many column types wrongly; Node tolerated that, EF Core does not (a mismatch throws
+`InvalidCastException`, and a NULL in a non-nullable property throws `SqlNullValueException`, as soon as a row is read).
+The entities follow the **real** schema of `TestDB`, read from `INFORMATION_SCHEMA.COLUMNS`:
 
-* **`Journal`**: `Journal_Date`, `Check_Date` and `Amount_Paid` are mapped as **strings**, as in the TypeORM entity. If
-  the real columns are `datetime`/`money`, reading them throws; change the property type in `Entities/Journal.cs`.
-  The same applies to `Members.LastLogin` and `Members.Datemodified`.
-* `Members.MemberId` is mapped as a 64-bit integer, which reads both `int` and `bigint` columns.
-* `refresh_tokens` is not created by the app. `docs/refresh_tokens.sql` is provided for fresh environments only.
+* Every money column is SQL `float`. The API keeps `decimal`; `MoneyConvention` in `Data/CibnDbContext.cs` converts.
+* `AccountCode.DueCode` is `varchar` holding whole numbers; the API returns it as a number.
+* `Members.Telephone` / `OfficePhone` are `float`; the API returns them as text. `InstitutionStatus` and `DateFilled` are
+  text.
+* `Journal`: `Journal_Seqno` is `int`, `Amount_Paid` is `float`, the dates are `datetime`.
+* `vw_membersODO.MemberId` and `Members.MemberId` are `bigint`.
+* `outstanding.TransactionID` and `PaymentDetail.TransactionID` allow NULL; `PaymentDetail` is keyed on `Id` alone.
+
+Before pointing the API at another database (e.g. production), compare its schema with the entities:
+
+```sql
+SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_NAME IN ('AccountCode','Members','outstanding','PaymentDetail','PaymentCategory','refresh_tokens',
+                     'vw_membersODO','Journal')
+ORDER BY TABLE_NAME, ORDINAL_POSITION;
+```
+
+`refresh_tokens` is not created by the app. `docs/refresh_tokens.sql` is provided for fresh environments only.

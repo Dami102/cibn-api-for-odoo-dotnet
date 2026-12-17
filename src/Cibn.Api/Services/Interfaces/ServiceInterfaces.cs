@@ -13,37 +13,37 @@ public interface ICibnAuthService
 
 public interface ICibnMemberService
 {
-    Task<List<MemberResponseDto>> GetAllMembersAsync(MemberSearchDto searchDto, CancellationToken cancellationToken = default);
+    Task<Paged<MemberResponseDto>> GetAllMembersAsync(MemberSearchDto searchDto, CancellationToken cancellationToken = default);
 
     /// <exception cref="Exceptions.HttpException">404 when the member does not exist.</exception>
     Task<MemberDetailedResponseDto> GetMemberByIdAsync(long id, CancellationToken cancellationToken = default);
 
-    Task<List<MemberResponseDto>> SearchMembersAsync(string? searchTerm, CancellationToken cancellationToken = default);
+    Task<Paged<MemberResponseDto>> SearchMembersAsync(string term, int page, int limit, CancellationToken cancellationToken = default);
 }
 
 public interface ICibnJournalService
 {
-    Task<List<JournalResponseDto>> GetAllJournalsAsync(JournalSearchDto searchDto, CancellationToken cancellationToken = default);
+    Task<Paged<JournalResponseDto>> GetAllJournalsAsync(JournalSearchDto searchDto, CancellationToken cancellationToken = default);
 
     /// <exception cref="Exceptions.HttpException">404 when the journal does not exist.</exception>
     Task<JournalDetailedResponseDto> GetJournalBySeqnoAsync(string seqno, CancellationToken cancellationToken = default);
 
-    Task<List<JournalResponseDto>> SearchJournalsAsync(string? searchTerm, CancellationToken cancellationToken = default);
+    Task<Paged<JournalResponseDto>> SearchJournalsAsync(string term, int page, int limit, CancellationToken cancellationToken = default);
 }
 
 public interface ICibnPaymentService
 {
-    Task<List<PaymentResponseDto>> GetAllPaymentsAsync(PaymentSearchDto searchDto, CancellationToken cancellationToken = default);
+    Task<Paged<PaymentResponseDto>> GetAllPaymentsAsync(PaymentSearchDto searchDto, CancellationToken cancellationToken = default);
 
     /// <exception cref="Exceptions.HttpException">404 when the payment does not exist.</exception>
     Task<PaymentResponseDto> GetPaymentByTransactionIdAsync(string transactionId, CancellationToken cancellationToken = default);
 
-    Task<List<PaymentResponseDto>> SearchPaymentsAsync(string? searchTerm, CancellationToken cancellationToken = default);
+    Task<Paged<PaymentResponseDto>> SearchPaymentsAsync(string term, int page, int limit, CancellationToken cancellationToken = default);
 }
 
 public interface ICibnOutstandingService
 {
-    Task<List<Outstanding>> GetAllAsync(OutstandingSearchDto searchDto, CancellationToken cancellationToken = default);
+    Task<Paged<Outstanding>> GetAllAsync(OutstandingSearchDto searchDto, CancellationToken cancellationToken = default);
     Task<Outstanding?> GetByMemberIdAsync(int memberId, CancellationToken cancellationToken = default);
     Task<List<Outstanding>> GetPaidOutstandingAsync(CancellationToken cancellationToken = default);
 }
@@ -55,13 +55,13 @@ public interface ICibnPaymentCategoryService
 
 public interface ICibnAccountCodeService
 {
-    Task<List<AccountCode>> GetAllAsync(AccountCodeSearchDto searchDto, CancellationToken cancellationToken = default);
+    Task<Paged<AccountCode>> GetAllAsync(AccountCodeSearchDto searchDto, CancellationToken cancellationToken = default);
 }
 
 public interface IMembersOdooViewService
 {
-    Task<List<MembersOdooView>> GetAllAsync(MemberOdooViewSearchDto searchDto, CancellationToken cancellationToken = default);
-    Task<List<VwOutstandingsDto>> GetOutstandingAsync(MemberOdooViewSearchDto searchDto, CancellationToken cancellationToken = default);
+    Task<Paged<MembersOdooView>> GetAllAsync(MemberOdooViewSearchDto searchDto, CancellationToken cancellationToken = default);
+    Task<Paged<VwOutstandingsDto>> GetOutstandingAsync(MemberOdooViewSearchDto searchDto, CancellationToken cancellationToken = default);
     Task<MembersOdooView?> GetByMemberIdAsync(int memberId, CancellationToken cancellationToken = default);
     Task<List<MembersOdooView>> GetActiveMembersAsync(CancellationToken cancellationToken = default);
     Task<List<MembersOdooView>> SearchByNameAsync(string name, CancellationToken cancellationToken = default);

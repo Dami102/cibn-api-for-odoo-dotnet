@@ -13,6 +13,7 @@ var app = builder.Build();
 
 app.UseCors();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseMiddleware<ApiKeyWriteGuardMiddleware>();
 
 // Swagger UI lives at /api-docs, like the original.
 app.UseSwagger(options => options.RouteTemplate = "api-docs/{documentName}/swagger.json");

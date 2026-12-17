@@ -24,8 +24,7 @@ public class BaseMemberDto
     public string? PaymentStatus { get; set; }
     public string? BankName { get; set; }
 
-    /// <summary>Declared by the original contract but never populated; omitted from the JSON while null.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    /// <summary>The state name, read from the Odoo view; <c>null</c> when the view has no row for the member.</summary>
     public string? State { get; set; }
 
     public string? Country { get; set; }
@@ -35,12 +34,15 @@ public class BaseMemberDto
     public string? PresentPosition { get; set; }
     public string? OfficePhone { get; set; }
     public string? Telephone { get; set; }
-    public short? InstitutionStatus { get; set; }
+    public string? InstitutionStatus { get; set; }
     public DateTime? Dob { get; set; }
 }
 
 public class MemberResponseDto : BaseMemberDto
 {
+    /// <summary>Same value as <c>memberId</c>, spelled as in /api/memberodooview.</summary>
+    [JsonPropertyName("Memberid")] public long MemberIdAlias => MemberId;
+
     public string FullName { get; set; } = string.Empty;
     public string? PhoneNumber { get; set; }
 
@@ -83,15 +85,15 @@ public class RegisterResponseDto
 
 public class BaseJournalDto
 {
-    public string JournalSeqno { get; set; } = string.Empty;
+    public int JournalSeqno { get; set; }
     public string? JournalId { get; set; }
-    public string Dc { get; set; } = string.Empty;
+    public string? Dc { get; set; }
     public string? PayMethod { get; set; }
     public string? AccountCode { get; set; }
     public string? JournalDesc { get; set; }
     public string? PostFlag { get; set; }
-    public string? AmountPaid { get; set; }
-    public string? JournalDate { get; set; }
+    public decimal? AmountPaid { get; set; }
+    public DateTime? JournalDate { get; set; }
     public string? MemberNo { get; set; }
     public string? ReceiptNo { get; set; }
     public string? PmtRef { get; set; }
@@ -102,7 +104,7 @@ public class JournalResponseDto : BaseJournalDto;
 
 public class JournalDetailedResponseDto : JournalResponseDto
 {
-    public string? CheckDate { get; set; }
+    public DateTime? CheckDate { get; set; }
     public string? BankCode { get; set; }
     public string? BankId { get; set; }
     public string? BankBranch { get; set; }
@@ -125,7 +127,7 @@ public class PaymentResponseDto
     public string? CYear { get; set; }
     public string? PaymentOption { get; set; }
     public DateTime? DatePaid { get; set; }
-    public string TransactionId { get; set; } = string.Empty;
+    public string? TransactionId { get; set; }
     public string? PayStackRef { get; set; }
 }
 
@@ -175,7 +177,7 @@ public class OutstandingProductDto
 /// </summary>
 public class VwOutstandingsDto
 {
-    [JsonPropertyName("Memberid")] public int MemberId { get; set; }
+    [JsonPropertyName("Memberid")] public long MemberId { get; set; }
     [JsonPropertyName("Surname")] public string? Surname { get; set; }
     [JsonPropertyName("Firstname")] public string? FirstName { get; set; }
     [JsonPropertyName("OtherName")] public string? OtherName { get; set; }
@@ -193,6 +195,8 @@ public class VwOutstandingsDto
     [JsonPropertyName("Paymentstatus")] public string? PaymentStatus { get; set; }
     [JsonPropertyName("Dcountry")] public string? DCountry { get; set; }
     [JsonPropertyName("State")] public string? State { get; set; }
+    [JsonPropertyName("stateId")] public string? StateId { get; set; }
+    [JsonPropertyName("memberId")] public long MemberIdAlias => MemberId;
     [JsonPropertyName("BillingDate")] public DateTime? BillingDate { get; set; }
     [JsonPropertyName("products")] public List<OutstandingProductDto> Products { get; set; } = [];
 }

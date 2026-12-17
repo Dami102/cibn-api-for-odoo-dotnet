@@ -9,23 +9,23 @@ namespace Cibn.Api.Services;
 
 public sealed class CibnMemberService(CibnDbContext db) : ICibnMemberService
 {
-    public async Task<List<MemberResponseDto>> GetAllMembersAsync(MemberSearchDto searchDto, CancellationToken cancellationToken = default)
+    public async Task<Paged<MemberResponseDto>> GetAllMembersAsync(MemberSearchDto searchDto, CancellationToken cancellationToken = default)
     {
         var query = db.Members.AsNoTracking();
 
-        // Only the category filter is applied; status/state/branch/searchTerm are accepted by the API but, as in the
-        // original implementation, do not narrow the result.
-        if (!string.IsNullOrEmpty(searchDto.Category))
-        {
-            query = query.Where(member => member.Category == searchDto.Category);
-        }
+        // searchTerm is accepted by the API but does not narrow the result; use /search for that.
+        if (!string.IsNullOrEmpty(searchDto.Category)) query = query.Where(member => member.Category == searchDto.Category);
+        if (!string.IsNullOrEmpty(searchDto.Status)) query = query.Where(member => member.Status == searchDto.Status);
+        if (!string.IsNullOrEmpty(searchDto.State)) query = query.Where(member => member.StateId == searchDto.State);
+        if (!string.IsNullOrEmpty(searchDto.Branch)) query = query.Where(member => member.CibnBranch == searchDto.Branch);
 
         var rows = await Project(query.OrderBy(member => member.MemberId))
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
+        var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, rows.Count, cancellationToken);
 
-        return rows.Select(ToResponseDto).ToList();
+        return new Paged<MemberResponseDto>(await ToResponseDtosAsync(rows, cancellationToken), total);
     }
 
     public async Task<MemberDetailedResponseDto> GetMemberByIdAsync(long id, CancellationToken cancellationToken = default)
@@ -33,28 +33,72 @@ public sealed class CibnMemberService(CibnDbContext db) : ICibnMemberService
         var row = await Project(db.Members.AsNoTracking().Where(member => member.MemberId == id))
             .FirstOrDefaultAsync(cancellationToken);
 
-        return row is null ? throw new HttpException("Member not found", 404) : ToDetailedResponseDto(row);
-    }
-
-    public async Task<List<MemberResponseDto>> SearchMembersAsync(string? searchTerm, CancellationToken cancellationToken = default)
-    {
-        if (searchTerm is null)
+        if (row is null)
         {
-            return [];
+            throw new HttpException("Member not found", 404);
         }
 
-        var pattern = QueryParsing.Contains(searchTerm);
-        var rows = await Project(db.Members
-                .AsNoTracking()
-                .Where(member => EF.Functions.Like(member.Email, pattern)
-                                 || EF.Functions.Like(member.Surname!, pattern)
-                                 || EF.Functions.Like(member.FirstName!, pattern)
-                                 || EF.Functions.Like(member.OtherName!, pattern)
-                                 || EF.Functions.Like(member.Mobile!, pattern))
-                .OrderBy(member => member.MemberId))
+        var dto = ToDetailedResponseDto(row);
+        dto.State = (await StateNamesAsync([row.MemberId], cancellationToken)).GetValueOrDefault(row.MemberId);
+        return dto;
+    }
+
+    public async Task<Paged<MemberResponseDto>> SearchMembersAsync(string term, int page, int limit, CancellationToken cancellationToken = default)
+    {
+        var pattern = QueryParsing.Contains(term);
+        var matches = db.Members
+            .AsNoTracking()
+            .Where(member => EF.Functions.Like(member.Email, pattern)
+                             || EF.Functions.Like(member.Surname!, pattern)
+                             || EF.Functions.Like(member.FirstName!, pattern)
+                             || EF.Functions.Like(member.OtherName!, pattern)
+                             || EF.Functions.Like(member.Mobile!, pattern));
+
+        var rows = await Project(matches.OrderBy(member => member.MemberId))
+            .Skip(QueryParsing.Offset(page, limit))
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+        var total = await matches.TotalAsync(page, limit, rows.Count, cancellationToken);
+
+        return new Paged<MemberResponseDto>(await ToResponseDtosAsync(rows, cancellationToken), total);
+    }
+
+    /// <summary>
+    /// Members holds only the state code. The state name comes from the Odoo view, for the members on this page; a
+    /// member the view does not list gets <c>null</c>.
+    /// </summary>
+    private async Task<Dictionary<long, string?>> StateNamesAsync(IEnumerable<long> memberIds, CancellationToken cancellationToken)
+    {
+        var wanted = memberIds.Distinct().ToList();
+        var names = new Dictionary<long, string?>();
+        if (wanted.Count == 0)
+        {
+            return names;
+        }
+
+        var rows = await db.MembersOdooView
+            .AsNoTracking()
+            .Where(view => wanted.Contains(view.MemberId))
+            .Select(view => new { view.MemberId, view.State })
             .ToListAsync(cancellationToken);
 
-        return rows.Select(ToResponseDto).ToList();
+        foreach (var row in rows)
+        {
+            names.TryAdd(row.MemberId, row.State);
+        }
+
+        return names;
+    }
+
+    private async Task<List<MemberResponseDto>> ToResponseDtosAsync(List<MemberRow> rows, CancellationToken cancellationToken)
+    {
+        var names = await StateNamesAsync(rows.Select(row => row.MemberId), cancellationToken);
+        return rows.Select(row =>
+        {
+            var dto = ToResponseDto(row);
+            dto.State = names.GetValueOrDefault(row.MemberId);
+            return dto;
+        }).ToList();
     }
 
     /// <summary>Selects just the columns the API exposes, so password hashes and photos are never read.</summary>
@@ -158,7 +202,7 @@ public sealed class CibnMemberService(CibnDbContext db) : ICibnMemberService
         public string? PresentPosition { get; set; }
         public string? OfficePhone { get; set; }
         public string? Telephone { get; set; }
-        public short? InstitutionStatus { get; set; }
+        public string? InstitutionStatus { get; set; }
         public DateTime? Dob { get; set; }
         public string? CibnBranch { get; set; }
         public string? Zone { get; set; }

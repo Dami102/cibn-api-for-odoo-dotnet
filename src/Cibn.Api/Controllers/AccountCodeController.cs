@@ -18,10 +18,9 @@ public class AccountCodeController(ICibnAccountCodeService accountCodes) : Contr
 {
     /// <summary>Get all account code records.</summary>
     /// <param name="page">Page number</param>
-    /// <param name="limit">Items per page</param>
+    /// <param name="limit">Items per page (default 10, maximum 500)</param>
     [HttpGet]
     [ProducesResponseType<List<AccountCode>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAll([FromQuery] int? page, [FromQuery] int? limit, CancellationToken cancellationToken)
     {
         var searchDto = new AccountCodeSearchDto
@@ -30,9 +29,6 @@ public class AccountCodeController(ICibnAccountCodeService accountCodes) : Contr
             Limit = QueryParsing.LimitOrDefault(limit),
         };
 
-        var result = await accountCodes.GetAllAsync(searchDto, cancellationToken);
-        return result.Count == 0
-            ? throw new HttpException(CriteriaMessage.NotFound("Account Codes", searchDto.Page, searchDto.Limit), 404)
-            : Ok(result);
+        return this.OkPage(await accountCodes.GetAllAsync(searchDto, cancellationToken));
     }
 }

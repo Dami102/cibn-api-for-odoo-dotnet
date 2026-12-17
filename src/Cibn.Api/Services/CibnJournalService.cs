@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cibn.Api.Data;
 using Cibn.Api.Dtos;
 using Cibn.Api.Dtos.Responses;
@@ -10,7 +11,7 @@ namespace Cibn.Api.Services;
 
 public sealed class CibnJournalService(JournalDbContext db) : ICibnJournalService
 {
-    public async Task<List<JournalResponseDto>> GetAllJournalsAsync(JournalSearchDto searchDto, CancellationToken cancellationToken = default)
+    public async Task<Paged<JournalResponseDto>> GetAllJournalsAsync(JournalSearchDto searchDto, CancellationToken cancellationToken = default)
     {
         var query = db.Journals.AsNoTracking();
 
@@ -26,38 +27,40 @@ public sealed class CibnJournalService(JournalDbContext db) : ICibnJournalServic
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
+        var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, journals.Count, cancellationToken);
 
-        return journals.Select(ToResponseDto).ToList();
+        return new Paged<JournalResponseDto>(journals.Select(ToResponseDto).ToList(), total);
     }
 
     public async Task<JournalDetailedResponseDto> GetJournalBySeqnoAsync(string seqno, CancellationToken cancellationToken = default)
     {
-        var journal = await db.Journals
-            .AsNoTracking()
-            .FirstOrDefaultAsync(j => j.JournalSeqno == seqno, cancellationToken);
+        // Journal_Seqno is an int column: a value that is not a whole number cannot match any journal.
+        var journal = int.TryParse(seqno, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+            ? await db.Journals.AsNoTracking().FirstOrDefaultAsync(j => j.JournalSeqno == id, cancellationToken)
+            : null;
 
         return journal is null ? throw new HttpException("Journal not found", 404) : ToDetailedResponseDto(journal);
     }
 
-    public async Task<List<JournalResponseDto>> SearchJournalsAsync(string? searchTerm, CancellationToken cancellationToken = default)
+    public async Task<Paged<JournalResponseDto>> SearchJournalsAsync(string term, int page, int limit, CancellationToken cancellationToken = default)
     {
-        if (searchTerm is null)
-        {
-            return [];
-        }
-
-        var pattern = QueryParsing.Contains(searchTerm);
-        var journals = await db.Journals
+        var pattern = QueryParsing.Contains(term);
+        var matches = db.Journals
             .AsNoTracking()
             .Where(j => EF.Functions.Like(j.JournalId!, pattern)
                         || EF.Functions.Like(j.MemberNo!, pattern)
                         || EF.Functions.Like(j.JournalDesc!, pattern)
                         || EF.Functions.Like(j.ReceiptNo!, pattern)
-                        || EF.Functions.Like(j.PmtRef!, pattern))
-            .OrderBy(j => j.JournalSeqno)
-            .ToListAsync(cancellationToken);
+                        || EF.Functions.Like(j.PmtRef!, pattern));
 
-        return journals.Select(ToResponseDto).ToList();
+        var journals = await matches
+            .OrderBy(j => j.JournalSeqno)
+            .Skip(QueryParsing.Offset(page, limit))
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+        var total = await matches.TotalAsync(page, limit, journals.Count, cancellationToken);
+
+        return new Paged<JournalResponseDto>(journals.Select(ToResponseDto).ToList(), total);
     }
 
     private static JournalResponseDto ToResponseDto(Journal journal) => Fill(new JournalResponseDto(), journal);

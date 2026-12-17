@@ -12,18 +12,17 @@ public class PaymentDetail
     [Column("Id")]
     public int Id { get; set; }
 
-    [Column("MemberNo", TypeName = "varchar(255)")] public string? MemberNo { get; set; }
-    [Column("PaymentId", TypeName = "varchar(255)")] public string? PaymentId { get; set; }
+    [Column("MemberNo", TypeName = "nvarchar(255)")] public string? MemberNo { get; set; }
+    [Column("PaymentId", TypeName = "nvarchar(255)")] public string? PaymentId { get; set; }
 
-    [Column("Amount"), Precision(18, 2)] public decimal? Amount { get; set; }
+    [Column("Amount")] public decimal? Amount { get; set; }
 
-    [Column("CYear", TypeName = "varchar(255)")] public string? CYear { get; set; }
-    [Column("PaymentOption", TypeName = "varchar(255)")] public string? PaymentOption { get; set; }
+    [Column("CYear", TypeName = "nvarchar(255)")] public string? CYear { get; set; }
+    [Column("PaymentOption", TypeName = "nvarchar(255)")] public string? PaymentOption { get; set; }
     [Column("DatePaid", TypeName = "datetime")] public DateTime? DatePaid { get; set; }
 
-    [DatabaseGenerated(DatabaseGeneratedOption.None)]
-    [Column("TransactionID", TypeName = "varchar(255)")]
-    public string TransactionId { get; set; } = string.Empty;
+    [Column("TransactionID", TypeName = "nvarchar(255)")]
+    public string? TransactionId { get; set; }
 
-    [Column("PayStackRef", TypeName = "varchar(255)")] public string? PayStackRef { get; set; }
+    [Column("PayStackRef", TypeName = "nvarchar(255)")] public string? PayStackRef { get; set; }
 }

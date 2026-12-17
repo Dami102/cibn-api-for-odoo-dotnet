@@ -1,6 +1,5 @@
 using Cibn.Api.Dtos;
 using Cibn.Api.Dtos.Responses;
-using Cibn.Api.Exceptions;
 using Cibn.Api.Infrastructure;
 using Cibn.Api.Security;
 using Cibn.Api.Services;
@@ -16,9 +15,9 @@ namespace Cibn.Api.Controllers;
 [Authorize(Policy = ReadAccess.Policy)]
 public class PaymentsController(ICibnPaymentService payments) : ControllerBase
 {
-    /// <summary>Get all payments.</summary>
+    /// <summary>Get all payments, newest first.</summary>
     /// <param name="page">Page number</param>
-    /// <param name="limit">Items per page</param>
+    /// <param name="limit">Items per page (default 10, maximum 500)</param>
     /// <param name="memberNo">Filter by member number</param>
     /// <param name="paymentId">Filter by payment ID</param>
     /// <param name="cYear">Filter by year</param>
@@ -29,7 +28,7 @@ public class PaymentsController(ICibnPaymentService payments) : ControllerBase
     /// <param name="endDate">Filter by end date. Defaults to now when a start date is given.</param>
     [HttpGet]
     [ProducesResponseType<List<PaymentResponseDto>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? page,
         [FromQuery] int? limit,
@@ -57,46 +56,26 @@ public class PaymentsController(ICibnPaymentService payments) : ControllerBase
             EndDate = string.IsNullOrEmpty(endDate) ? IsoDates.NowIso() : endDate,
         };
 
-        var result = await payments.GetAllPaymentsAsync(searchDto, cancellationToken);
-        if (result.Count == 0)
-        {
-            throw new HttpException(
-                CriteriaMessage.NotFound(
-                    "payments",
-                    searchDto.Page,
-                    searchDto.Limit,
-                    ("endDate", searchDto.EndDate),
-                    ("memberNo", searchDto.MemberNo),
-                    ("paymentId", searchDto.PaymentId),
-                    ("cYear", searchDto.CYear),
-                    ("paymentOption", searchDto.PaymentOption),
-                    ("transactionId", searchDto.TransactionId),
-                    ("payStackRef", searchDto.PayStackRef),
-                    ("startDate", searchDto.StartDate)),
-                404);
-        }
-
-        return Ok(result);
+        return this.OkPage(await payments.GetAllPaymentsAsync(searchDto, cancellationToken));
     }
 
     /// <summary>Search payments.</summary>
     /// <param name="term">Search term (memberNo, paymentId, transactionId, payStackRef, paymentOption)</param>
+    /// <param name="page">Page number</param>
+    /// <param name="limit">Items per page (default 100, maximum 500)</param>
     [HttpGet("search")]
     [ProducesResponseType<List<PaymentResponseDto>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Search([FromQuery] string? term, CancellationToken cancellationToken)
-    {
-        var result = await payments.SearchPaymentsAsync(term, cancellationToken);
-        if (result.Count == 0)
-        {
-            var message = string.IsNullOrEmpty(term)
-                ? "No payments found - search term is required"
-                : $"No payments found matching search term: \"{term}\"";
-            throw new HttpException(message, 404);
-        }
-
-        return Ok(result);
-    }
+    [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Search(
+        [FromQuery] string? term,
+        [FromQuery] int? page,
+        [FromQuery] int? limit,
+        CancellationToken cancellationToken) =>
+        this.OkPage(await payments.SearchPaymentsAsync(
+            QueryParsing.RequireTerm(term),
+            QueryParsing.PageOrDefault(page),
+            QueryParsing.LimitOrDefault(limit, QueryParsing.DefaultSearchLimit),
+            cancellationToken));
 
     /// <summary>Get payment by transaction ID.</summary>
     /// <param name="transactionId">Transaction ID</param>

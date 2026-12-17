@@ -64,7 +64,10 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         Assert.Equal(["T2"], Transactions(await JsonOf(await client.GetAsync("/api/payments?paymentId=P2"))));
         Assert.Equal(["T1"], Transactions(await JsonOf(await client.GetAsync("/api/payments?payStackRef=PS1"))));
         Assert.Equal(["T1"], Transactions(await JsonOf(await client.GetAsync("/api/payments?memberNo=M001&paymentOption=BANK&cYear=2024&transactionId=T1"))));
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/payments?memberNo=M002&paymentOption=BANK")).StatusCode);
+
+        var none = await client.GetAsync("/api/payments?memberNo=M002&paymentOption=BANK");
+        Assert.Equal(HttpStatusCode.OK, none.StatusCode);
+        Assert.Equal("[]", await RawJson(none));
     }
 
     [Fact]
@@ -104,27 +107,49 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         await Seed();
         var client = AuthorizedClient();
 
-        Assert.Equal(["T3", "T2"], Transactions(await JsonOf(await client.GetAsync("/api/payments?limit=2"))));
+        var first = await client.GetAsync("/api/payments?limit=2");
+        Assert.Equal(["T3", "T2"], Transactions(await JsonOf(first)));
+        Assert.Equal("3", TotalCount(first)); // all matching payments, not just this page
         Assert.Equal(["T1"], Transactions(await JsonOf(await client.GetAsync("/api/payments?limit=2&page=2"))));
     }
 
     [Fact]
-    public async Task Empty_result_message_lists_the_supplied_criteria_in_the_original_order()
+    public async Task Payments_that_share_a_date_keep_a_stable_order_across_pages()
     {
+        // The staging data has many payments on 2024-12-31; ties are broken by id so paging never repeats or skips.
+        await Factory.SeedAsync(db => db.PaymentDetails.AddRange(
+            Enumerable.Range(1, 6).Select(id => Payment(id, $"T{id}", "M", 1m, Utc(2024, 12, 31)))));
         var client = AuthorizedClient();
 
-        var explicitDates = await client.GetAsync(
-            "/api/payments?startDate=2023-01-01&endDate=2024-01-01&memberNo=X&cYear=1999&payStackRef=Z&paymentId=Q");
-        Assert.Equal(HttpStatusCode.NotFound, explicitDates.StatusCode);
-        Assert.Equal(
-            "No payments found matching criteria: endDate: 2024-01-01, memberNo: X, paymentId: Q, cYear: 1999, payStackRef: Z, startDate: 2023-01-01",
-            (await JsonOf(explicitDates)).GetProperty("message").GetString());
+        var seen = new List<string>();
+        foreach (var page in new[] { 1, 2, 3 })
+        {
+            seen.AddRange(Transactions(await JsonOf(await client.GetAsync($"/api/payments?limit=2&page={page}"))));
+        }
 
-        // endDate defaults to "now" and an absent startDate prints as empty, exactly like the original.
-        var defaults = await JsonOf(await client.GetAsync("/api/payments?memberNo=NOPE"));
-        Assert.Matches(
-            @"^No payments found matching criteria: endDate: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z, memberNo: NOPE, startDate: $",
-            defaults.GetProperty("message").GetString());
+        Assert.Equal(["T1", "T2", "T3", "T4", "T5", "T6"], seen);
+    }
+
+    [Fact]
+    public async Task A_limit_above_the_maximum_is_capped_at_500()
+    {
+        await Factory.SeedAsync(db => db.PaymentDetails.AddRange(
+            Enumerable.Range(1, 520).Select(id => Payment(id, $"T{id}", "M", 1m, Utc(2024, 1, 1)))));
+
+        var response = await AuthorizedClient().GetAsync("/api/payments?limit=100000");
+
+        Assert.Equal(500, (await JsonOf(response)).GetArrayLength());
+        Assert.Equal("520", TotalCount(response));
+    }
+
+    [Fact]
+    public async Task A_page_with_no_payments_is_200_with_an_empty_array_and_a_total()
+    {
+        var response = await AuthorizedClient().GetAsync("/api/payments?startDate=2023-01-01&endDate=2024-01-01&memberNo=X");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("[]", await RawJson(response));
+        Assert.Equal("0", TotalCount(response));
     }
 
     [Fact]
@@ -154,17 +179,35 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     }
 
     [Fact]
-    public async Task Search_misses_explain_themselves()
+    public async Task Search_with_no_match_is_an_empty_array_and_with_no_term_is_a_400()
     {
         await Seed();
         var client = AuthorizedClient();
 
         var noMatch = await client.GetAsync("/api/payments/search?term=zzz");
-        Assert.Equal(HttpStatusCode.NotFound, noMatch.StatusCode);
-        Assert.Equal("No payments found matching search term: \"zzz\"", (await JsonOf(noMatch)).GetProperty("message").GetString());
+        Assert.Equal(HttpStatusCode.OK, noMatch.StatusCode);
+        Assert.Equal("[]", await RawJson(noMatch));
+        Assert.Equal("0", TotalCount(noMatch));
 
         var noTerm = await client.GetAsync("/api/payments/search");
-        Assert.Equal("No payments found - search term is required", (await JsonOf(noTerm)).GetProperty("message").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, noTerm.StatusCode);
+        Assert.Equal("term is required", (await JsonOf(noTerm)).GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task Search_is_limited_even_when_the_request_gives_no_limit()
+    {
+        await Factory.SeedAsync(db => db.PaymentDetails.AddRange(
+            Enumerable.Range(1, 130).Select(id => Payment(id, $"T{id}", "M001", 1m, Utc(2024, 1, 1)))));
+        var client = AuthorizedClient();
+
+        var byDefault = await client.GetAsync("/api/payments/search?term=M001");
+        Assert.Equal(100, (await JsonOf(byDefault)).GetArrayLength());
+        Assert.Equal("130", TotalCount(byDefault));
+
+        Assert.Equal(30, (await JsonOf(await client.GetAsync("/api/payments/search?term=M001&page=2"))).GetArrayLength());
+        Assert.Equal(5, (await JsonOf(await client.GetAsync("/api/payments/search?term=M001&limit=5"))).GetArrayLength());
+        Assert.Equal(130, (await JsonOf(await client.GetAsync("/api/payments/search?term=M001&limit=100000"))).GetArrayLength());
     }
 }
 
@@ -235,20 +278,19 @@ public sealed class OutstandingsApiTests(CibnApiFactory factory) : ApiTestBase(f
     }
 
     [Fact]
-    public async Task Empty_result_messages()
+    public async Task A_page_with_no_outstandings_is_200_with_an_empty_array_and_a_total()
     {
         var client = AuthorizedClient();
 
-        var none = await JsonOf(await client.GetAsync("/api/outstandings"));
-        Assert.Equal("No Outstandings found (page: 1, limit: 10)", none.GetProperty("message").GetString());
+        var none = await client.GetAsync("/api/outstandings");
+        Assert.Equal(HttpStatusCode.OK, none.StatusCode);
+        Assert.Equal("[]", await RawJson(none));
+        Assert.Equal("0", TotalCount(none));
 
-        var paged = await JsonOf(await client.GetAsync("/api/outstandings?page=3&limit=5"));
-        Assert.Equal("No Outstandings found (page: 3, limit: 5)", paged.GetProperty("message").GetString());
-
-        var filtered = await JsonOf(await client.GetAsync("/api/outstandings?memberId=77&paymentOption=X"));
-        Assert.Equal(
-            "No Outstandings found matching criteria: memberId: 77, paymentOption: X",
-            filtered.GetProperty("message").GetString());
+        await Seed();
+        var beyond = await client.GetAsync("/api/outstandings?page=3&limit=5");
+        Assert.Equal("[]", await RawJson(beyond));
+        Assert.Equal("3", TotalCount(beyond));
     }
 
     [Fact]

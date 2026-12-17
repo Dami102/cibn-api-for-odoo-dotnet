@@ -37,7 +37,7 @@ public static class ProductFields
         new(20, "FellowshipInvestiture", "Fellowship Investiture"),
         new(21, "MembershipDirectoryDownload", "Membership Directory Download"),
         new(22, "DocumentDownload", "Document Download"),
-        new(23, "FellowshipPlague", "Fellowship Plague"),
+        new(23, "FellowshipPlague", "Fellowship Plaque"),
         new(24, "RevisionClasses", "Revision Classes"),
         new(25, "PracticeLicense", "Practice License"),
         new(39, "TieScarf", "Tie/Scarf"),
