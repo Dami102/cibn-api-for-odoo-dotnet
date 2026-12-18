@@ -1,3 +1,4 @@
+using Cibn.Api.Services;
 using System.Net;
 using System.Text.Json;
 using Cibn.Api.Entities;
@@ -127,7 +128,7 @@ public sealed class InfrastructureApiTests(CibnApiFactory factory) : ApiTestBase
 
     private sealed class FailingPaymentCategoryService : ICibnPaymentCategoryService
     {
-        public Task<List<PaymentCategory>> GetAllAsync(CancellationToken cancellationToken = default) =>
+        public Task<Paged<PaymentCategory>> GetAllAsync(int? page, int? limit, SortOrder sort = SortOrder.Desc, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Something went wrong");
     }
 }

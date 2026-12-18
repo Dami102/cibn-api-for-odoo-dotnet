@@ -39,7 +39,7 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
 
         var response = await AuthorizedClient().GetAsync("/api/payments");
         var raw = await RawJson(response);
-        var body = JsonDocument.Parse(raw).RootElement;
+        var body = JsonDocument.Parse(raw).RootElement.GetProperty("data");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["T3", "T2", "T1"], Transactions(body));
@@ -58,16 +58,14 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         await Seed();
         var client = AuthorizedClient();
 
-        Assert.Equal(["T3", "T1"], Transactions(await JsonOf(await client.GetAsync("/api/payments?memberNo=M001"))));
-        Assert.Equal(["T2"], Transactions(await JsonOf(await client.GetAsync("/api/payments?paymentOption=CARD"))));
-        Assert.Equal(["T2"], Transactions(await JsonOf(await client.GetAsync("/api/payments?cYear=2023"))));
-        Assert.Equal(["T2"], Transactions(await JsonOf(await client.GetAsync("/api/payments?paymentId=P2"))));
-        Assert.Equal(["T1"], Transactions(await JsonOf(await client.GetAsync("/api/payments?payStackRef=PS1"))));
-        Assert.Equal(["T1"], Transactions(await JsonOf(await client.GetAsync("/api/payments?memberNo=M001&paymentOption=BANK&cYear=2024&transactionId=T1"))));
+        Assert.Equal(["T3", "T1"], Transactions(await ListOf(await client.GetAsync("/api/payments?memberNo=M001"))));
+        Assert.Equal(["T2"], Transactions(await ListOf(await client.GetAsync("/api/payments?paymentOption=CARD"))));
+        Assert.Equal(["T2"], Transactions(await ListOf(await client.GetAsync("/api/payments?cYear=2023"))));
+        Assert.Equal(["T2"], Transactions(await ListOf(await client.GetAsync("/api/payments?paymentId=P2"))));
+        Assert.Equal(["T1"], Transactions(await ListOf(await client.GetAsync("/api/payments?payStackRef=PS1"))));
+        Assert.Equal(["T1"], Transactions(await ListOf(await client.GetAsync("/api/payments?memberNo=M001&paymentOption=BANK&cYear=2024&transactionId=T1"))));
 
-        var none = await client.GetAsync("/api/payments?memberNo=M002&paymentOption=BANK");
-        Assert.Equal(HttpStatusCode.OK, none.StatusCode);
-        Assert.Equal("[]", await RawJson(none));
+        await AssertEmptyPage(await client.GetAsync("/api/payments?memberNo=M002&paymentOption=BANK"));
     }
 
     [Fact]
@@ -77,18 +75,18 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         var client = AuthorizedClient();
 
         // T2 was paid exactly at 2024-02-10T00:00:00Z = the end of the range; T1 on the 15th at 10:30 is inside.
-        var range = await JsonOf(await client.GetAsync("/api/payments?startDate=2024-01-15&endDate=2024-02-10"));
+        var range = await ListOf(await client.GetAsync("/api/payments?startDate=2024-01-15&endDate=2024-02-10"));
         Assert.Equal(["T2", "T1"], Transactions(range));
 
-        var exactBounds = await JsonOf(await client.GetAsync("/api/payments?startDate=2024-02-10T00:00:00Z&endDate=2024-02-10T00:00:00Z"));
+        var exactBounds = await ListOf(await client.GetAsync("/api/payments?startDate=2024-02-10T00:00:00Z&endDate=2024-02-10T00:00:00Z"));
         Assert.Equal(["T2"], Transactions(exactBounds));
 
         // Without an end date, "now" is used.
-        var openEnded = await JsonOf(await client.GetAsync("/api/payments?startDate=2024-02-01"));
+        var openEnded = await ListOf(await client.GetAsync("/api/payments?startDate=2024-02-01"));
         Assert.Equal(["T3", "T2"], Transactions(openEnded));
 
         // An end date on its own is ignored (no start => no date filter).
-        var endOnly = await JsonOf(await client.GetAsync("/api/payments?endDate=2020-01-01"));
+        var endOnly = await ListOf(await client.GetAsync("/api/payments?endDate=2020-01-01"));
         Assert.Equal(3, endOnly.GetArrayLength());
     }
 
@@ -108,26 +106,44 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         var client = AuthorizedClient();
 
         var first = await client.GetAsync("/api/payments?limit=2");
-        Assert.Equal(["T3", "T2"], Transactions(await JsonOf(first)));
+        Assert.Equal(["T3", "T2"], Transactions(await ListOf(first)));
         Assert.Equal("3", TotalCount(first)); // all matching payments, not just this page
-        Assert.Equal(["T1"], Transactions(await JsonOf(await client.GetAsync("/api/payments?limit=2&page=2"))));
+        Assert.Equal(["T1"], Transactions(await ListOf(await client.GetAsync("/api/payments?limit=2&page=2"))));
     }
 
     [Fact]
     public async Task Payments_that_share_a_date_keep_a_stable_order_across_pages()
     {
-        // The staging data has many payments on 2024-12-31; ties are broken by id so paging never repeats or skips.
+        // The staging data has many payments on 2024-12-31; ties are broken by id (in the same direction as the date)
+        // so paging never repeats or skips.
         await Factory.SeedAsync(db => db.PaymentDetails.AddRange(
             Enumerable.Range(1, 6).Select(id => Payment(id, $"T{id}", "M", 1m, Utc(2024, 12, 31)))));
         var client = AuthorizedClient();
 
-        var seen = new List<string>();
-        foreach (var page in new[] { 1, 2, 3 })
+        async Task<List<string>> AllPages(string sort)
         {
-            seen.AddRange(Transactions(await JsonOf(await client.GetAsync($"/api/payments?limit=2&page={page}"))));
+            var seen = new List<string>();
+            foreach (var page in new[] { 1, 2, 3 })
+            {
+                seen.AddRange(Transactions(await ListOf(await client.GetAsync($"/api/payments?limit=2&page={page}{sort}"))));
+            }
+
+            return seen;
         }
 
-        Assert.Equal(["T1", "T2", "T3", "T4", "T5", "T6"], seen);
+        Assert.Equal(["T6", "T5", "T4", "T3", "T2", "T1"], await AllPages(""));
+        Assert.Equal(["T1", "T2", "T3", "T4", "T5", "T6"], await AllPages("&sort=asc"));
+    }
+
+    [Fact]
+    public async Task Sort_asc_lists_oldest_first()
+    {
+        await Seed();
+        var client = AuthorizedClient();
+
+        Assert.Equal(["T1", "T2", "T3"], Transactions(await ListOf(await client.GetAsync("/api/payments?sort=asc"))));
+        Assert.Equal(["T1", "T3"], Transactions(await ListOf(await client.GetAsync("/api/payments/search?term=M001&sort=asc"))));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/payments?sort=oldest")).StatusCode);
     }
 
     [Fact]
@@ -138,7 +154,7 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
 
         var response = await AuthorizedClient().GetAsync("/api/payments?limit=100000");
 
-        Assert.Equal(500, (await JsonOf(response)).GetArrayLength());
+        Assert.Equal(500, (await ListOf(response)).GetArrayLength());
         Assert.Equal("520", TotalCount(response));
     }
 
@@ -147,9 +163,7 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
     {
         var response = await AuthorizedClient().GetAsync("/api/payments?startDate=2023-01-01&endDate=2024-01-01&memberNo=X");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("[]", await RawJson(response));
-        Assert.Equal("0", TotalCount(response));
+        await AssertEmptyPage(response);
     }
 
     [Fact]
@@ -172,10 +186,10 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         await Seed();
         var client = AuthorizedClient();
 
-        Assert.Equal(["T3", "T1"], Transactions(await JsonOf(await client.GetAsync("/api/payments/search?term=M001"))));
-        Assert.Equal(["T2"], Transactions(await JsonOf(await client.GetAsync("/api/payments/search?term=PS2"))));
-        Assert.Equal(["T2"], Transactions(await JsonOf(await client.GetAsync("/api/payments/search?term=ARD"))));
-        Assert.Equal(["T3", "T2", "T1"], Transactions(await JsonOf(await client.GetAsync("/api/payments/search?term=T"))));
+        Assert.Equal(["T3", "T1"], Transactions(await ListOf(await client.GetAsync("/api/payments/search?term=M001"))));
+        Assert.Equal(["T2"], Transactions(await ListOf(await client.GetAsync("/api/payments/search?term=PS2"))));
+        Assert.Equal(["T2"], Transactions(await ListOf(await client.GetAsync("/api/payments/search?term=ARD"))));
+        Assert.Equal(["T3", "T2", "T1"], Transactions(await ListOf(await client.GetAsync("/api/payments/search?term=T"))));
     }
 
     [Fact]
@@ -184,10 +198,7 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         await Seed();
         var client = AuthorizedClient();
 
-        var noMatch = await client.GetAsync("/api/payments/search?term=zzz");
-        Assert.Equal(HttpStatusCode.OK, noMatch.StatusCode);
-        Assert.Equal("[]", await RawJson(noMatch));
-        Assert.Equal("0", TotalCount(noMatch));
+        await AssertEmptyPage(await client.GetAsync("/api/payments/search?term=zzz"));
 
         var noTerm = await client.GetAsync("/api/payments/search");
         Assert.Equal(HttpStatusCode.BadRequest, noTerm.StatusCode);
@@ -202,12 +213,12 @@ public sealed class PaymentsApiTests(CibnApiFactory factory) : ApiTestBase(facto
         var client = AuthorizedClient();
 
         var byDefault = await client.GetAsync("/api/payments/search?term=M001");
-        Assert.Equal(100, (await JsonOf(byDefault)).GetArrayLength());
+        Assert.Equal(100, (await ListOf(byDefault)).GetArrayLength());
         Assert.Equal("130", TotalCount(byDefault));
 
-        Assert.Equal(30, (await JsonOf(await client.GetAsync("/api/payments/search?term=M001&page=2"))).GetArrayLength());
-        Assert.Equal(5, (await JsonOf(await client.GetAsync("/api/payments/search?term=M001&limit=5"))).GetArrayLength());
-        Assert.Equal(130, (await JsonOf(await client.GetAsync("/api/payments/search?term=M001&limit=100000"))).GetArrayLength());
+        Assert.Equal(30, (await ListOf(await client.GetAsync("/api/payments/search?term=M001&page=2"))).GetArrayLength());
+        Assert.Equal(5, (await ListOf(await client.GetAsync("/api/payments/search?term=M001&limit=5"))).GetArrayLength());
+        Assert.Equal(130, (await ListOf(await client.GetAsync("/api/payments/search?term=M001&limit=100000"))).GetArrayLength());
     }
 }
 
@@ -241,7 +252,7 @@ public sealed class OutstandingsApiTests(CibnApiFactory factory) : ApiTestBase(f
         await Seed();
 
         var response = await AuthorizedClient().GetAsync("/api/outstandings");
-        var body = await JsonOf(response);
+        var body = await ListOf(response);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(new long[] { 2L, 1L, 3L }, Members(body)); // never-paid (null date) last
@@ -264,11 +275,11 @@ public sealed class OutstandingsApiTests(CibnApiFactory factory) : ApiTestBase(f
         await Seed();
         var client = AuthorizedClient();
 
-        Assert.Equal(new long[] { 1L }, Members(await JsonOf(await client.GetAsync("/api/outstandings?memberId=1"))));
-        Assert.Equal(new long[] { 1L, 3L }, Members(await JsonOf(await client.GetAsync("/api/outstandings?paymentOption=BANK"))));
-        Assert.Equal(new long[] { 2L }, Members(await JsonOf(await client.GetAsync("/api/outstandings?transactionId=O2"))));
-        Assert.Equal(new long[] { 2L }, Members(await JsonOf(await client.GetAsync("/api/outstandings?limit=1"))));
-        Assert.Equal(new long[] { 1L }, Members(await JsonOf(await client.GetAsync("/api/outstandings?limit=1&page=2"))));
+        Assert.Equal(new long[] { 1L }, Members(await ListOf(await client.GetAsync("/api/outstandings?memberId=1"))));
+        Assert.Equal(new long[] { 1L, 3L }, Members(await ListOf(await client.GetAsync("/api/outstandings?paymentOption=BANK"))));
+        Assert.Equal(new long[] { 2L }, Members(await ListOf(await client.GetAsync("/api/outstandings?transactionId=O2"))));
+        Assert.Equal(new long[] { 2L }, Members(await ListOf(await client.GetAsync("/api/outstandings?limit=1"))));
+        Assert.Equal(new long[] { 1L }, Members(await ListOf(await client.GetAsync("/api/outstandings?limit=1&page=2"))));
     }
 
     [Fact]
@@ -282,15 +293,10 @@ public sealed class OutstandingsApiTests(CibnApiFactory factory) : ApiTestBase(f
     {
         var client = AuthorizedClient();
 
-        var none = await client.GetAsync("/api/outstandings");
-        Assert.Equal(HttpStatusCode.OK, none.StatusCode);
-        Assert.Equal("[]", await RawJson(none));
-        Assert.Equal("0", TotalCount(none));
+        await AssertEmptyPage(await client.GetAsync("/api/outstandings"));
 
         await Seed();
-        var beyond = await client.GetAsync("/api/outstandings?page=3&limit=5");
-        Assert.Equal("[]", await RawJson(beyond));
-        Assert.Equal("3", TotalCount(beyond));
+        await AssertEmptyPage(await client.GetAsync("/api/outstandings?page=3&limit=5"), total: 3);
     }
 
     [Fact]

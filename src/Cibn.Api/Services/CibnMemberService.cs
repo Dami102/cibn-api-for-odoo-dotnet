@@ -19,13 +19,13 @@ public sealed class CibnMemberService(CibnDbContext db) : ICibnMemberService
         if (!string.IsNullOrEmpty(searchDto.State)) query = query.Where(member => member.StateId == searchDto.State);
         if (!string.IsNullOrEmpty(searchDto.Branch)) query = query.Where(member => member.CibnBranch == searchDto.Branch);
 
-        var rows = await Project(query.OrderBy(member => member.MemberId))
+        var rows = await Project(query.OrderByDirection(member => member.MemberId, searchDto.Sort))
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
         var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, rows.Count, cancellationToken);
 
-        return new Paged<MemberResponseDto>(await ToResponseDtosAsync(rows, cancellationToken), total);
+        return new Paged<MemberResponseDto>(await ToResponseDtosAsync(rows, cancellationToken), total, searchDto.Page, searchDto.Limit);
     }
 
     public async Task<MemberDetailedResponseDto> GetMemberByIdAsync(long id, CancellationToken cancellationToken = default)
@@ -43,7 +43,7 @@ public sealed class CibnMemberService(CibnDbContext db) : ICibnMemberService
         return dto;
     }
 
-    public async Task<Paged<MemberResponseDto>> SearchMembersAsync(string term, int page, int limit, CancellationToken cancellationToken = default)
+    public async Task<Paged<MemberResponseDto>> SearchMembersAsync(string term, int page, int limit, SortOrder sort = SortOrder.Desc, CancellationToken cancellationToken = default)
     {
         var pattern = QueryParsing.Contains(term);
         var matches = db.Members
@@ -54,13 +54,13 @@ public sealed class CibnMemberService(CibnDbContext db) : ICibnMemberService
                              || EF.Functions.Like(member.OtherName!, pattern)
                              || EF.Functions.Like(member.Mobile!, pattern));
 
-        var rows = await Project(matches.OrderBy(member => member.MemberId))
+        var rows = await Project(matches.OrderByDirection(member => member.MemberId, sort))
             .Skip(QueryParsing.Offset(page, limit))
             .Take(limit)
             .ToListAsync(cancellationToken);
         var total = await matches.TotalAsync(page, limit, rows.Count, cancellationToken);
 
-        return new Paged<MemberResponseDto>(await ToResponseDtosAsync(rows, cancellationToken), total);
+        return new Paged<MemberResponseDto>(await ToResponseDtosAsync(rows, cancellationToken), total, page, limit);
     }
 
     /// <summary>

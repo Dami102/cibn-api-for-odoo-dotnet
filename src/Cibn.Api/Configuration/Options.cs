@@ -23,3 +23,15 @@ public sealed class OdooApiKeyOptions
     /// </summary>
     public string Sha256Hashes { get; set; } = string.Empty;
 }
+
+public sealed class RateLimitOptions
+{
+    /// <summary><c>RATE_LIMIT_API_KEY_PER_MIN</c> – requests a minute for each valid Odoo API key.</summary>
+    public int ApiKeyPerMinute { get; set; } = 300;
+
+    /// <summary><c>RATE_LIMIT_IP_PER_MIN</c> – requests a minute for each IP without a valid key.</summary>
+    public int IpPerMinute { get; set; } = 100;
+
+    /// <summary><c>RATE_LIMIT_AUTH_PER_15_MIN</c> – login, register and refresh-token requests per IP every 15 minutes.</summary>
+    public int AuthPer15Minutes { get; set; } = 10;
+}

@@ -99,9 +99,15 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
     public async Task Empty_result_is_200_with_an_empty_array_and_a_zero_total()
     {
         var response = await AuthorizedClient().GetAsync("/api/members");
+        var body = await JsonOf(response);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("[]", await RawJson(response));
+        Assert.Equal(["data", "total", "page", "limit", "totalPages"], PropertyNames(body));
+        Assert.Equal(0, body.GetProperty("data").GetArrayLength());
+        Assert.Equal(0, body.GetProperty("total").GetInt32());
+        Assert.Equal(1, body.GetProperty("page").GetInt32());
+        Assert.Equal(10, body.GetProperty("limit").GetInt32());
+        Assert.Equal(0, body.GetProperty("totalPages").GetInt32());
         Assert.Equal("0", TotalCount(response));
     }
 
@@ -110,8 +116,8 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
     {
         await SeedThreeMembers();
 
-        var response = await AuthorizedClient().GetAsync("/api/members");
-        var body = await JsonOf(response);
+        var response = await AuthorizedClient().GetAsync("/api/members?sort=asc");
+        var body = await ListOf(response);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(3, body.GetArrayLength());
@@ -141,16 +147,14 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
         await SeedThreeMembers();
         var client = AuthorizedClient();
 
-        var founders = await JsonOf(await client.GetAsync("/api/members?category=F"));
-        Assert.Equal(new long[] { 1L, 3L }, founders.EnumerateArray().Select(m => m.GetProperty("memberId").GetInt64()));
+        var founders = await ListOf(await client.GetAsync("/api/members?category=F"));
+        Assert.Equal(new long[] { 3L, 1L }, founders.EnumerateArray().Select(m => m.GetProperty("memberId").GetInt64()));
 
-        var secondPage = await JsonOf(await client.GetAsync("/api/members?limit=1&page=2"));
+        var secondPage = await ListOf(await client.GetAsync("/api/members?limit=1&page=2"));
         Assert.Equal(new long[] { 2L }, secondPage.EnumerateArray().Select(m => m.GetProperty("memberId").GetInt64()));
 
         var beyond = await client.GetAsync("/api/members?limit=1&page=9");
-        Assert.Equal(HttpStatusCode.OK, beyond.StatusCode);
-        Assert.Equal("[]", await RawJson(beyond));
-        Assert.Equal("3", TotalCount(beyond)); // still the number of members, not of this page
+        await AssertEmptyPage(beyond, total: 3); // still the number of members, not of this page
     }
 
     [Fact]
@@ -160,10 +164,41 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
             new Member { MemberId = 9, Email = "9@x.test", Password = "x" },
             new Member { MemberId = 2, Email = "2@x.test", Password = "x" },
             new Member { MemberId = 5, Email = "5@x.test", Password = "x" }));
+        var client = AuthorizedClient();
 
-        var body = await JsonOf(await AuthorizedClient().GetAsync("/api/members"));
+        long[] Ids(JsonElement list) => list.EnumerateArray().Select(m => m.GetProperty("memberId").GetInt64()).ToArray();
 
-        Assert.Equal(new long[] { 2, 5, 9 }, body.EnumerateArray().Select(m => m.GetProperty("memberId").GetInt64()));
+        // Newest (highest ID) first unless sort=asc.
+        Assert.Equal(new long[] { 9, 5, 2 }, Ids(await ListOf(await client.GetAsync("/api/members"))));
+        Assert.Equal(new long[] { 9, 5, 2 }, Ids(await ListOf(await client.GetAsync("/api/members?sort=DESC"))));
+        Assert.Equal(new long[] { 2, 5, 9 }, Ids(await ListOf(await client.GetAsync("/api/members?sort=asc"))));
+        Assert.Equal(new long[] { 2, 5, 9 }, Ids(await ListOf(await client.GetAsync("/api/members/search?term=x.test&sort=asc"))));
+    }
+
+    [Theory]
+    [InlineData("/api/members?sort=sideways")]
+    [InlineData("/api/members/search?term=x&sort=up")]
+    public async Task An_unknown_sort_is_a_400(string path)
+    {
+        var response = await AuthorizedClient().GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("{\"statusCode\":400,\"message\":\"sort must be asc or desc\"}", await RawJson(response));
+    }
+
+    [Fact]
+    public async Task The_response_reports_the_page_details()
+    {
+        await Factory.SeedAsync(db => db.Members.AddRange(Enumerable.Range(1, 25)
+            .Select(id => new Member { MemberId = id, Email = $"{id}@x.test", Password = "x" })));
+
+        var body = await JsonOf(await AuthorizedClient().GetAsync("/api/members?page=3&limit=10"));
+
+        Assert.Equal(5, body.GetProperty("data").GetArrayLength());
+        Assert.Equal(25, body.GetProperty("total").GetInt32());
+        Assert.Equal(3, body.GetProperty("page").GetInt32());
+        Assert.Equal(10, body.GetProperty("limit").GetInt32());
+        Assert.Equal(3, body.GetProperty("totalPages").GetInt32());
     }
 
     [Fact]
@@ -174,7 +209,9 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
 
         var response = await AuthorizedClient().GetAsync("/api/members?limit=100000");
 
-        Assert.Equal(500, (await JsonOf(response)).GetArrayLength());
+        var body = await JsonOf(response);
+        Assert.Equal(500, body.GetProperty("data").GetArrayLength());
+        Assert.Equal(500, body.GetProperty("limit").GetInt32());
         Assert.Equal("520", TotalCount(response));
     }
 
@@ -185,7 +222,9 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
 
         var response = await JsonOf(await AuthorizedClient().GetAsync("/api/members?page=abc&limit=0"));
 
-        Assert.Equal(3, response.GetArrayLength());
+        Assert.Equal(3, response.GetProperty("data").GetArrayLength());
+        Assert.Equal(1, response.GetProperty("page").GetInt32());
+        Assert.Equal(10, response.GetProperty("limit").GetInt32());
     }
 
     [Fact]
@@ -200,11 +239,11 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
 
         long[] Ids(JsonElement list) => list.EnumerateArray().Select(m => m.GetProperty("memberId").GetInt64()).ToArray();
 
-        Assert.Equal(new long[] { 1, 3, 4 }, Ids(await JsonOf(await client.GetAsync("/api/members?status=A"))));
-        Assert.Equal(new long[] { 1, 2, 4 }, Ids(await JsonOf(await client.GetAsync("/api/members?state=LAG"))));
-        Assert.Equal(new long[] { 1, 2, 3 }, Ids(await JsonOf(await client.GetAsync("/api/members?branch=Ikeja"))));
-        Assert.Equal(new long[] { 1 }, Ids(await JsonOf(await client.GetAsync("/api/members?status=A&state=LAG&branch=Ikeja"))));
-        Assert.Equal(4, (await JsonOf(await client.GetAsync("/api/members?searchTerm=Z"))).GetArrayLength());
+        Assert.Equal(new long[] { 4, 3, 1 }, Ids(await ListOf(await client.GetAsync("/api/members?status=A"))));
+        Assert.Equal(new long[] { 4, 2, 1 }, Ids(await ListOf(await client.GetAsync("/api/members?state=LAG"))));
+        Assert.Equal(new long[] { 3, 2, 1 }, Ids(await ListOf(await client.GetAsync("/api/members?branch=Ikeja"))));
+        Assert.Equal(new long[] { 1 }, Ids(await ListOf(await client.GetAsync("/api/members?status=A&state=LAG&branch=Ikeja"))));
+        Assert.Equal(4, (await ListOf(await client.GetAsync("/api/members?searchTerm=Z"))).GetArrayLength());
     }
 
     // ---- state and member ID fields --------------------------------------------------------------------------------
@@ -221,7 +260,7 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
     {
         await SeedMemberWithStateName();
 
-        var body = await JsonOf(await AuthorizedClient().GetAsync("/api/members"));
+        var body = await ListOf(await AuthorizedClient().GetAsync("/api/members?sort=asc"));
 
         var lagos = body[0];
         Assert.Equal(7, lagos.GetProperty("memberId").GetInt64());
@@ -241,7 +280,7 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
         var client = AuthorizedClient();
 
         var one = await JsonOf(await client.GetAsync("/api/members/7"));
-        var search = (await JsonOf(await client.GetAsync("/api/members/search?term=7@x"))).EnumerateArray().Single();
+        var search = (await ListOf(await client.GetAsync("/api/members/search?term=7@x"))).EnumerateArray().Single();
 
         foreach (var member in new[] { one, search })
         {
@@ -299,14 +338,14 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
     [Theory]
     [InlineData("Lasisi", new long[] { 1 })]          // surname
     [InlineData("ngozi@", new long[] { 3 })]          // email
-    [InlineData("0700000000", new long[] { 2, 3 })]   // mobile prefix
+    [InlineData("0700000000", new long[] { 3, 2 })]   // mobile prefix, highest member ID first
     [InlineData("K.", new long[] { 2 })]              // other name
     [InlineData("ibra", new long[] { 1 })]            // first name, any position
     public async Task Search_matches_email_names_and_mobile_anywhere_in_the_value(string term, long[] expectedIds)
     {
         await SeedThreeMembers();
 
-        var body = await JsonOf(await AuthorizedClient().GetAsync($"/api/members/search?term={Uri.EscapeDataString(term)}"));
+        var body = await ListOf(await AuthorizedClient().GetAsync($"/api/members/search?term={Uri.EscapeDataString(term)}"));
 
         Assert.Equal(expectedIds, body.EnumerateArray().Select(m => m.GetProperty("memberId").GetInt64()));
     }
@@ -317,10 +356,7 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
         await SeedThreeMembers();
         var client = AuthorizedClient();
 
-        var none = await client.GetAsync("/api/members/search?term=NonExistentTerm");
-        Assert.Equal(HttpStatusCode.OK, none.StatusCode);
-        Assert.Equal("[]", await RawJson(none));
-        Assert.Equal("0", TotalCount(none));
+        await AssertEmptyPage(await client.GetAsync("/api/members/search?term=NonExistentTerm"));
 
         var missing = await client.GetAsync("/api/members/search");
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
@@ -335,15 +371,16 @@ public sealed class MembersApiTests(CibnApiFactory factory) : ApiTestBase(factor
         var client = AuthorizedClient();
 
         var byDefault = await client.GetAsync("/api/members/search?term=Common");
-        Assert.Equal(100, (await JsonOf(byDefault)).GetArrayLength());
+        Assert.Equal(100, (await ListOf(byDefault)).GetArrayLength());
         Assert.Equal("130", TotalCount(byDefault));
 
-        var secondPage = await JsonOf(await client.GetAsync("/api/members/search?term=Common&page=2"));
+        // Highest member ID first: page 1 is 130..31, page 2 is 30..1.
+        var secondPage = await ListOf(await client.GetAsync("/api/members/search?term=Common&page=2"));
         Assert.Equal(30, secondPage.GetArrayLength());
-        Assert.Equal(101, secondPage[0].GetProperty("memberId").GetInt64());
+        Assert.Equal(30, secondPage[0].GetProperty("memberId").GetInt64());
 
-        Assert.Equal(5, (await JsonOf(await client.GetAsync("/api/members/search?term=Common&limit=5"))).GetArrayLength());
-        Assert.Equal(130, (await JsonOf(await client.GetAsync("/api/members/search?term=Common&limit=100000"))).GetArrayLength());
+        Assert.Equal(5, (await ListOf(await client.GetAsync("/api/members/search?term=Common&limit=5"))).GetArrayLength());
+        Assert.Equal(130, (await ListOf(await client.GetAsync("/api/members/search?term=Common&limit=100000"))).GetArrayLength());
     }
 
     [Fact]

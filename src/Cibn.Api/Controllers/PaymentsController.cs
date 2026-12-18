@@ -18,6 +18,7 @@ public class PaymentsController(ICibnPaymentService payments) : ControllerBase
     /// <summary>Get all payments, newest first.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
+    /// <param name="sort">Sort direction: asc or desc (default desc)</param>
     /// <param name="memberNo">Filter by member number</param>
     /// <param name="paymentId">Filter by payment ID</param>
     /// <param name="cYear">Filter by year</param>
@@ -27,7 +28,7 @@ public class PaymentsController(ICibnPaymentService payments) : ControllerBase
     /// <param name="startDate">Filter by start date. Without it no date filter is applied.</param>
     /// <param name="endDate">Filter by end date. Defaults to now when a start date is given.</param>
     [HttpGet]
-    [ProducesResponseType<List<PaymentResponseDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PagedResponse<PaymentResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? page,
@@ -40,12 +41,14 @@ public class PaymentsController(ICibnPaymentService payments) : ControllerBase
         [FromQuery] string? payStackRef,
         [FromQuery] string? startDate,
         [FromQuery] string? endDate,
+        [FromQuery] string? sort,
         CancellationToken cancellationToken)
     {
         var searchDto = new PaymentSearchDto
         {
             Page = QueryParsing.PageOrDefault(page),
             Limit = QueryParsing.LimitOrDefault(limit),
+            Sort = Sorting.ParseSort(sort),
             MemberNo = memberNo,
             PaymentId = paymentId,
             CYear = cYear,
@@ -63,18 +66,21 @@ public class PaymentsController(ICibnPaymentService payments) : ControllerBase
     /// <param name="term">Search term (memberNo, paymentId, transactionId, payStackRef, paymentOption)</param>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 100, maximum 500)</param>
+    /// <param name="sort">Sort direction: asc or desc (default desc)</param>
     [HttpGet("search")]
-    [ProducesResponseType<List<PaymentResponseDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PagedResponse<PaymentResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Search(
         [FromQuery] string? term,
         [FromQuery] int? page,
         [FromQuery] int? limit,
+        [FromQuery] string? sort,
         CancellationToken cancellationToken) =>
         this.OkPage(await payments.SearchPaymentsAsync(
             QueryParsing.RequireTerm(term),
             QueryParsing.PageOrDefault(page),
             QueryParsing.LimitOrDefault(limit, QueryParsing.DefaultSearchLimit),
+            Sorting.ParseSort(sort),
             cancellationToken));
 
     /// <summary>Get payment by transaction ID.</summary>

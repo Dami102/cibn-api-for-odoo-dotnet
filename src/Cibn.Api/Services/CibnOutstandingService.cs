@@ -29,14 +29,14 @@ public sealed class CibnOutstandingService(CibnDbContext db) : ICibnOutstandingS
         }
 
         var rows = await query
-            .OrderByDescending(outstanding => outstanding.DatePaid)
-            .ThenBy(outstanding => outstanding.MemberId)
+            .OrderByDirection(outstanding => outstanding.DatePaid, searchDto.Sort)
+            .ThenByDirection(outstanding => outstanding.MemberId, searchDto.Sort)
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
         var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, rows.Count, cancellationToken);
 
-        return new Paged<Outstanding>(rows, total);
+        return new Paged<Outstanding>(rows, total, searchDto.Page, searchDto.Limit);
     }
 
     public Task<Outstanding?> GetByMemberIdAsync(int memberId, CancellationToken cancellationToken = default) =>

@@ -11,8 +11,11 @@ builder.Services.AddCibnApi(builder.Configuration);
 
 var app = builder.Build();
 
+// First, so the rate limits and logs see the caller's IP rather than Azure's front end.
+app.UseForwardedHeaders();
 app.UseCors();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseRateLimiter();
 app.UseMiddleware<ApiKeyWriteGuardMiddleware>();
 
 // Swagger UI lives at /api-docs, like the original.
