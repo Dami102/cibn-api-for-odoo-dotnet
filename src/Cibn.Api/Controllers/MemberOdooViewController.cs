@@ -20,20 +20,23 @@ public class MemberOdooViewController(IMembersOdooViewService membersView) : Con
     /// <summary>Get all member Odoo view records, newest member first.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
+    /// <param name="sort">Sort direction: asc or desc (default desc)</param>
     /// <param name="memberId">Filter by member ID</param>
     [HttpGet]
-    [ProducesResponseType<List<MembersOdooView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PagedResponse<MembersOdooView>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? page,
         [FromQuery] int? limit,
         [FromQuery] string? memberId,
+        [FromQuery] string? sort,
         CancellationToken cancellationToken)
     {
         var searchDto = new MemberOdooViewSearchDto
         {
             Page = QueryParsing.PageOrDefault(page),
             Limit = QueryParsing.LimitOrDefault(limit),
+            Sort = Sorting.ParseSort(sort),
             MemberId = memberId,
         };
 
@@ -56,11 +59,12 @@ public class MemberOdooViewController(IMembersOdooViewService membersView) : Con
     /// <summary>Get members with outstanding amounts, with their amounts listed as products.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
+    /// <param name="sort">Sort direction: asc or desc (default desc)</param>
     /// <param name="memberId">Filter by member ID</param>
     /// <param name="startDate">Filter by billing start date. Without it no date filter is applied.</param>
     /// <param name="endDate">Filter by billing end date. Defaults to now.</param>
     [HttpGet("outstandings")]
-    [ProducesResponseType<List<VwOutstandingsDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PagedResponse<VwOutstandingsDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetOutstanding(
         [FromQuery] int? page,
@@ -68,12 +72,14 @@ public class MemberOdooViewController(IMembersOdooViewService membersView) : Con
         [FromQuery] string? memberId,
         [FromQuery] string? startDate,
         [FromQuery] string? endDate,
+        [FromQuery] string? sort,
         CancellationToken cancellationToken)
     {
         var searchDto = new MemberOdooViewSearchDto
         {
             Page = QueryParsing.PageOrDefault(page),
             Limit = QueryParsing.LimitOrDefault(limit),
+            Sort = Sorting.ParseSort(sort),
             MemberId = memberId,
             StartDate = startDate ?? string.Empty,
             EndDate = string.IsNullOrEmpty(endDate) ? IsoDates.NowIso() : endDate,

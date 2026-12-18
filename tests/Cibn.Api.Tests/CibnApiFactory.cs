@@ -39,6 +39,11 @@ public sealed class CibnApiFactory : WebApplicationFactory<Program>
             ["JWT_SECRET"] = JwtSecret,
             ["REFRESH_TOKEN_SECRET"] = RefreshSecret,
             ["ODOO_API_KEY_SHA256"] = Sha256Hex(OdooApiKey),
+
+            // All test requests share one address, so keep the limits out of the way. RateLimitTests sets its own.
+            ["RATE_LIMIT_API_KEY_PER_MIN"] = "1000000",
+            ["RATE_LIMIT_IP_PER_MIN"] = "1000000",
+            ["RATE_LIMIT_AUTH_PER_15_MIN"] = "1000000",
         }));
 
         builder.ConfigureServices(services =>
@@ -137,6 +142,20 @@ public abstract class ApiTestBase(CibnApiFactory factory) : IClassFixture<CibnAp
         await response.Content.ReadFromJsonAsync<JsonElement>();
 
     protected static async Task<string> RawJson(HttpResponseMessage response) => await response.Content.ReadAsStringAsync();
+
+    /// <summary>The records of a list response: its <c>data</c> property.</summary>
+    protected static async Task<JsonElement> ListOf(HttpResponseMessage response) =>
+        (await JsonOf(response)).GetProperty("data");
+
+    /// <summary>A list response with no records on this page: 200, <c>"data": []</c>, and the given total.</summary>
+    protected static async Task AssertEmptyPage(HttpResponseMessage response, int total = 0)
+    {
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var body = await JsonOf(response);
+        Assert.Equal(0, body.GetProperty("data").GetArrayLength());
+        Assert.Equal(total, body.GetProperty("total").GetInt32());
+        Assert.Equal(total.ToString(), TotalCount(response));
+    }
 
     /// <summary>The X-Total-Count header: how many records match, across all pages.</summary>
     protected static string? TotalCount(HttpResponseMessage response) =>

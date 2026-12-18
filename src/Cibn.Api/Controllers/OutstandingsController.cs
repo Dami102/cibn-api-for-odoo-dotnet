@@ -19,11 +19,12 @@ public class OutstandingsController(ICibnOutstandingService outstandings) : Cont
     /// <summary>Get all outstanding records.</summary>
     /// <param name="page">Page number</param>
     /// <param name="limit">Items per page (default 10, maximum 500)</param>
+    /// <param name="sort">Sort direction: asc or desc (default desc)</param>
     /// <param name="memberId">Filter by member ID</param>
     /// <param name="paymentOption">Filter by payment option</param>
     /// <param name="transactionId">Filter by transaction ID</param>
     [HttpGet]
-    [ProducesResponseType<List<Outstanding>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PagedResponse<Outstanding>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponseDto>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? page,
@@ -31,12 +32,14 @@ public class OutstandingsController(ICibnOutstandingService outstandings) : Cont
         [FromQuery] string? memberId,
         [FromQuery] string? paymentOption,
         [FromQuery] string? transactionId,
+        [FromQuery] string? sort,
         CancellationToken cancellationToken)
     {
         var searchDto = new OutstandingSearchDto
         {
             Page = QueryParsing.PageOrDefault(page),
             Limit = QueryParsing.LimitOrDefault(limit),
+            Sort = Sorting.ParseSort(sort),
             MemberId = memberId,
             PaymentOption = paymentOption,
             TransactionId = transactionId,

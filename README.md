@@ -34,6 +34,7 @@ no `$VAR` interpolation, existing environment variables are never overridden).
 | `JWT_SECRET`, `REFRESH_TOKEN_SECRET` | sign access tokens (1 h) and refresh tokens (7 d); ≥ 16 characters |
 | `PORT` | listening port |
 | `ODOO_API_KEY_SHA256` | SHA-256 hash of Odoo's read-only API key for this environment (see below) |
+| `RATE_LIMIT_API_KEY_PER_MIN` `RATE_LIMIT_IP_PER_MIN` `RATE_LIMIT_AUTH_PER_15_MIN` *(optional)* | rate limits (see below); default 300, 100 and 10 |
 | `ConnectionStrings__Cibn`, `ConnectionStrings__Journal` *(new, optional)* | full connection strings, instead of the `DB_*` parts |
 
 Databases use an encrypted connection with the server certificate trusted, as before. `TEST_DB_*` is not used: the test
@@ -60,11 +61,78 @@ A wrong key is `401`. Login and registration do not use the key.
 **Lists**
 
 - Use `page` and `limit`. The default `limit` is 10 (100 on `/search`) and the maximum is 500.
-- The `X-Total-Count` response header gives the number of matching records. The body is still a plain array.
-- A page with no records returns `200` and `[]`.
-- The order is fixed: members and journals ascending by ID, payments newest `datePaid` first.
+- Every list returns an object, with the records in `data`:
+  ```json
+  { "data": [ ... ], "total": 1250, "page": 1, "limit": 10, "totalPages": 125 }
+  ```
+  `total` is the number of matching records across all pages, `page` is the page returned, `limit` is the page size and
+  `totalPages` is `total` divided by `limit`, rounded up.
+- Use `sort=asc` or `sort=desc` to set the direction. The default is `desc`; any other value returns `400`.
+- `/api/paymentcategory` pages only when `page` or `limit` is given. With neither, it sends every category as one page,
+  with `limit` equal to the number sent.
+- The `X-Total-Count` response header also gives `total`.
+- A page with no records returns `200` and `"data": []`.
+- The order is fixed by column: members, journals and payment categories by ID, payments by `datePaid` then ID,
+  outstandings by `datePaid` then member ID, the Odoo view by member ID and account codes by due code (numerically).
+  `sort` sets the direction of every column.
 - `/api/members` and `/api/memberodooview` carry both `memberId` and `Memberid` (numbers), and both `stateId` (the code)
   and the state name (`state` / `State`). Each is read from the other source, so a member missing there gets `null`.
+
+**Rate limits**
+
+| Who | Counted per | Limit |
+| --- | --- | --- |
+| Odoo, with a valid `X-API-Key` | key | 300 requests a minute |
+| Everyone else on `/api`, including requests with an invalid key | IP address | 100 requests a minute |
+| `/api/auth` (login, register, refresh-token) | IP address | 10 requests every 15 minutes |
+
+- Over the limit, the API answers `429` with `{ "statusCode": 429, "message": "Too many requests, try again later" }`.
+  Wait the number of seconds in the `Retry-After` header, then retry.
+- Change the limits with `RATE_LIMIT_API_KEY_PER_MIN`, `RATE_LIMIT_IP_PER_MIN` and `RATE_LIMIT_AUTH_PER_15_MIN`.
+- The app trusts one proxy hop (`X-Forwarded-For`), so behind Azure each caller's own IP is counted.
+- Counts are kept in memory on each instance. If the Azure app is scaled to more than one instance, each instance allows
+  the full limit.
+
+Example for Odoo (Python, using `requests`, which ships with Odoo). It waits for `Retry-After` on a `429`, gives up
+after a few tries, and reads every page of a list:
+
+```python
+import time
+import requests
+
+BASE_URL = "https://<api-host>/api"
+API_KEY = "<odoo api key>"  # keep it in an Odoo system parameter, not in code
+MAX_RETRIES = 5
+
+
+def cibn_get(path, params=None):
+    """GET from the CIBN API, waiting and retrying when rate limited."""
+    for attempt in range(MAX_RETRIES + 1):
+        response = requests.get(
+            f"{BASE_URL}{path}",
+            params=params,
+            headers={"X-API-Key": API_KEY},
+            timeout=30,
+        )
+        if response.status_code != 429 or attempt == MAX_RETRIES:
+            response.raise_for_status()
+            return response.json()
+        # Retry-After is in seconds. Fall back to 60 if it is missing.
+        time.sleep(int(response.headers.get("Retry-After", 60)))
+
+
+def cibn_get_all(path, params=None, limit=500):
+    """Read every page of a list endpoint, e.g. cibn_get_all("/members")."""
+    params = dict(params or {}, limit=limit, page=1)
+    while True:
+        body = cibn_get(path, params)
+        yield from body["data"]
+        if params["page"] >= body["totalPages"]:
+            return
+        params["page"] += 1
+```
+
+Run a long sync as a scheduled action (cron) rather than in a user's request, since a wait can last up to a minute.
 
 **Issue a key**
 
@@ -126,6 +194,7 @@ Intentional (the Node behaviour was an accident or a defect):
 * Login/register without email+password is **400**; refresh without a token is **401**. Node answered 500.
 * `fullName` skips missing parts. Node produced the text `Doe John null`.
 * Listings have a **deterministic order** (by key) where Node had none; paging is therefore stable.
+* A `429` carries `Retry-After` but not the `RateLimit` and `RateLimit-Policy` headers that the Node version sends.
 * The member endpoints read only the columns they return, so the password hash is never loaded.
 * Secrets are not logged. Node logged request headers.
 * The eBills endpoints (`/api/validate`, `/api/notification`, `/api/reset`) and everything behind them (AES keys, FTP,

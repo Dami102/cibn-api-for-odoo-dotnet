@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions
         services.AddCibnServices();
         services.AddCibnAuthentication();
         services.AddCibnCors();
+        services.AddCibnRateLimiting();
         services.AddCibnSwagger();
 
         services
@@ -189,7 +190,7 @@ public static class ServiceCollectionExtensions
         services.AddCors(options => options.AddDefaultPolicy(policy => policy
             .AllowAnyOrigin()
             .WithHeaders("Content-Type", "authorization")
-            .WithExposedHeaders("X-Total-Count")
+            .WithExposedHeaders("X-Total-Count", "Retry-After")
             .WithMethods("GET", "HEAD", "PUT", "PATCH", "POST", "DELETE")));
     }
 

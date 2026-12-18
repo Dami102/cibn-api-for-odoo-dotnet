@@ -33,14 +33,14 @@ public sealed class MembersOdooViewService(CibnDbContext db) : IMembersOdooViewS
         }
 
         var rows = await query
-            .OrderByDescending(member => member.MemberId)
+            .OrderByDirection(member => member.MemberId, searchDto.Sort)
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
         var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, rows.Count, cancellationToken);
 
         await FillStateCodesAsync(rows, cancellationToken);
-        return new Paged<MembersOdooView>(rows, total);
+        return new Paged<MembersOdooView>(rows, total, searchDto.Page, searchDto.Limit);
     }
 
     /// <summary>
@@ -95,14 +95,14 @@ public sealed class MembersOdooViewService(CibnDbContext db) : IMembersOdooViewS
         }
 
         var outstandings = await query
-            .OrderByDescending(member => member.MemberId)
+            .OrderByDirection(member => member.MemberId, searchDto.Sort)
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
         var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, outstandings.Count, cancellationToken);
 
         await FillStateCodesAsync(outstandings, cancellationToken);
-        return new Paged<VwOutstandingsDto>(outstandings.Select(ToOutstandingDto).ToList(), total);
+        return new Paged<VwOutstandingsDto>(outstandings.Select(ToOutstandingDto).ToList(), total, searchDto.Page, searchDto.Limit);
     }
 
     public async Task<MembersOdooView?> GetByMemberIdAsync(int memberId, CancellationToken cancellationToken = default)

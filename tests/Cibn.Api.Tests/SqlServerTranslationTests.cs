@@ -257,8 +257,37 @@ public sealed class SqlServerTranslationTests(ITestOutputHelper output)
         Assert.Contains("ORDER BY CAST(LEN(CONVERT(varchar(11), [a].[DueCode])) AS int) DESC, [a].[DueCode] DESC", Last(sql));
 
         sql.Sql.Clear();
-        await new CibnPaymentCategoryService(db).GetAllAsync();
+        await new CibnAccountCodeService(db).GetAllAsync(new AccountCodeSearchDto { Sort = SortOrder.Asc });
+        Assert.Contains("ORDER BY CAST(LEN(CONVERT(varchar(11), [a].[DueCode])) AS int), [a].[DueCode]", Last(sql));
+
+        // With no page or limit, every category: no OFFSET/FETCH.
+        sql.Sql.Clear();
+        await new CibnPaymentCategoryService(db).GetAllAsync(null, null);
         Assert.Contains("FROM [PaymentCategory]", Last(sql));
+        Assert.Contains("ORDER BY [p].[PaymentId] DESC", Last(sql));
+        Assert.DoesNotContain("OFFSET", Last(sql));
+
+        sql.Sql.Clear();
+        await new CibnPaymentCategoryService(db).GetAllAsync(2, 5, SortOrder.Asc);
+        Assert.Contains("ORDER BY [p].[PaymentId] OFFSET @", Last(sql));
+    }
+
+    [Fact]
+    public async Task Sort_asc_reverses_every_order_column()
+    {
+        var (db, sql) = CibnContext();
+        await using var _ = db;
+
+        await new CibnPaymentService(db).GetAllPaymentsAsync(new PaymentSearchDto { Sort = SortOrder.Asc });
+        Assert.Contains("ORDER BY [p].[DatePaid], [p].[Id] OFFSET", Last(sql));
+
+        sql.Sql.Clear();
+        await new CibnPaymentService(db).SearchPaymentsAsync("PS", 1, 100);
+        Assert.Contains("ORDER BY [p].[DatePaid] DESC, [p].[Id] DESC", Last(sql));
+
+        sql.Sql.Clear();
+        await new CibnOutstandingService(db).GetAllAsync(new OutstandingSearchDto { Sort = SortOrder.Asc });
+        Assert.Contains("ORDER BY [o].[DatePaid], [o].[MemberId] OFFSET", Last(sql));
     }
 
     [Fact]

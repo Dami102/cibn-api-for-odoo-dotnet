@@ -30,14 +30,14 @@ public sealed class CibnPaymentService(CibnDbContext db) : ICibnPaymentService
         }
 
         var payments = await query
-            .OrderByDescending(p => p.DatePaid)
-            .ThenBy(p => p.Id)
+            .OrderByDirection(p => p.DatePaid, searchDto.Sort)
+            .ThenByDirection(p => p.Id, searchDto.Sort)
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
         var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, payments.Count, cancellationToken);
 
-        return new Paged<PaymentResponseDto>(payments.Select(ToResponseDto).ToList(), total);
+        return new Paged<PaymentResponseDto>(payments.Select(ToResponseDto).ToList(), total, searchDto.Page, searchDto.Limit);
     }
 
     public async Task<PaymentResponseDto> GetPaymentByTransactionIdAsync(string transactionId, CancellationToken cancellationToken = default)
@@ -49,7 +49,7 @@ public sealed class CibnPaymentService(CibnDbContext db) : ICibnPaymentService
         return payment is null ? throw new HttpException("Payment not found", 404) : ToResponseDto(payment);
     }
 
-    public async Task<Paged<PaymentResponseDto>> SearchPaymentsAsync(string term, int page, int limit, CancellationToken cancellationToken = default)
+    public async Task<Paged<PaymentResponseDto>> SearchPaymentsAsync(string term, int page, int limit, SortOrder sort = SortOrder.Desc, CancellationToken cancellationToken = default)
     {
         var pattern = QueryParsing.Contains(term);
         var matches = db.PaymentDetails
@@ -61,14 +61,14 @@ public sealed class CibnPaymentService(CibnDbContext db) : ICibnPaymentService
                         || EF.Functions.Like(p.PaymentOption!, pattern));
 
         var payments = await matches
-            .OrderByDescending(p => p.DatePaid)
-            .ThenBy(p => p.Id)
+            .OrderByDirection(p => p.DatePaid, sort)
+            .ThenByDirection(p => p.Id, sort)
             .Skip(QueryParsing.Offset(page, limit))
             .Take(limit)
             .ToListAsync(cancellationToken);
         var total = await matches.TotalAsync(page, limit, payments.Count, cancellationToken);
 
-        return new Paged<PaymentResponseDto>(payments.Select(ToResponseDto).ToList(), total);
+        return new Paged<PaymentResponseDto>(payments.Select(ToResponseDto).ToList(), total, page, limit);
     }
 
     private static PaymentResponseDto ToResponseDto(PaymentDetail payment) => new()

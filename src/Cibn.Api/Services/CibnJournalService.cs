@@ -23,13 +23,13 @@ public sealed class CibnJournalService(JournalDbContext db) : ICibnJournalServic
         if (!string.IsNullOrEmpty(searchDto.PostFlag)) query = query.Where(j => j.PostFlag == searchDto.PostFlag);
 
         var journals = await query
-            .OrderBy(j => j.JournalSeqno)
+            .OrderByDirection(j => j.JournalSeqno, searchDto.Sort)
             .Skip(QueryParsing.Offset(searchDto.Page, searchDto.Limit))
             .Take(searchDto.Limit)
             .ToListAsync(cancellationToken);
         var total = await query.TotalAsync(searchDto.Page, searchDto.Limit, journals.Count, cancellationToken);
 
-        return new Paged<JournalResponseDto>(journals.Select(ToResponseDto).ToList(), total);
+        return new Paged<JournalResponseDto>(journals.Select(ToResponseDto).ToList(), total, searchDto.Page, searchDto.Limit);
     }
 
     public async Task<JournalDetailedResponseDto> GetJournalBySeqnoAsync(string seqno, CancellationToken cancellationToken = default)
@@ -42,7 +42,7 @@ public sealed class CibnJournalService(JournalDbContext db) : ICibnJournalServic
         return journal is null ? throw new HttpException("Journal not found", 404) : ToDetailedResponseDto(journal);
     }
 
-    public async Task<Paged<JournalResponseDto>> SearchJournalsAsync(string term, int page, int limit, CancellationToken cancellationToken = default)
+    public async Task<Paged<JournalResponseDto>> SearchJournalsAsync(string term, int page, int limit, SortOrder sort = SortOrder.Desc, CancellationToken cancellationToken = default)
     {
         var pattern = QueryParsing.Contains(term);
         var matches = db.Journals
@@ -54,13 +54,13 @@ public sealed class CibnJournalService(JournalDbContext db) : ICibnJournalServic
                         || EF.Functions.Like(j.PmtRef!, pattern));
 
         var journals = await matches
-            .OrderBy(j => j.JournalSeqno)
+            .OrderByDirection(j => j.JournalSeqno, sort)
             .Skip(QueryParsing.Offset(page, limit))
             .Take(limit)
             .ToListAsync(cancellationToken);
         var total = await matches.TotalAsync(page, limit, journals.Count, cancellationToken);
 
-        return new Paged<JournalResponseDto>(journals.Select(ToResponseDto).ToList(), total);
+        return new Paged<JournalResponseDto>(journals.Select(ToResponseDto).ToList(), total, page, limit);
     }
 
     private static JournalResponseDto ToResponseDto(Journal journal) => Fill(new JournalResponseDto(), journal);

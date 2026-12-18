@@ -18,7 +18,7 @@ public interface ICibnMemberService
     /// <exception cref="Exceptions.HttpException">404 when the member does not exist.</exception>
     Task<MemberDetailedResponseDto> GetMemberByIdAsync(long id, CancellationToken cancellationToken = default);
 
-    Task<Paged<MemberResponseDto>> SearchMembersAsync(string term, int page, int limit, CancellationToken cancellationToken = default);
+    Task<Paged<MemberResponseDto>> SearchMembersAsync(string term, int page, int limit, SortOrder sort = SortOrder.Desc, CancellationToken cancellationToken = default);
 }
 
 public interface ICibnJournalService
@@ -28,7 +28,7 @@ public interface ICibnJournalService
     /// <exception cref="Exceptions.HttpException">404 when the journal does not exist.</exception>
     Task<JournalDetailedResponseDto> GetJournalBySeqnoAsync(string seqno, CancellationToken cancellationToken = default);
 
-    Task<Paged<JournalResponseDto>> SearchJournalsAsync(string term, int page, int limit, CancellationToken cancellationToken = default);
+    Task<Paged<JournalResponseDto>> SearchJournalsAsync(string term, int page, int limit, SortOrder sort = SortOrder.Desc, CancellationToken cancellationToken = default);
 }
 
 public interface ICibnPaymentService
@@ -38,7 +38,7 @@ public interface ICibnPaymentService
     /// <exception cref="Exceptions.HttpException">404 when the payment does not exist.</exception>
     Task<PaymentResponseDto> GetPaymentByTransactionIdAsync(string transactionId, CancellationToken cancellationToken = default);
 
-    Task<Paged<PaymentResponseDto>> SearchPaymentsAsync(string term, int page, int limit, CancellationToken cancellationToken = default);
+    Task<Paged<PaymentResponseDto>> SearchPaymentsAsync(string term, int page, int limit, SortOrder sort = SortOrder.Desc, CancellationToken cancellationToken = default);
 }
 
 public interface ICibnOutstandingService
@@ -50,7 +50,8 @@ public interface ICibnOutstandingService
 
 public interface ICibnPaymentCategoryService
 {
-    Task<List<PaymentCategory>> GetAllAsync(CancellationToken cancellationToken = default);
+    /// <summary>Pages only when <paramref name="page"/> or <paramref name="limit"/> is given; otherwise every category.</summary>
+    Task<Paged<PaymentCategory>> GetAllAsync(int? page, int? limit, SortOrder sort = SortOrder.Desc, CancellationToken cancellationToken = default);
 }
 
 public interface ICibnAccountCodeService
